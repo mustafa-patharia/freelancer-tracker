@@ -1,0 +1,114 @@
+export const CURRENCIES = ['INR', 'AED', 'SAR', 'USD', 'CAD', 'AUD', 'EUR', 'GBP'] as const
+export type Currency = typeof CURRENCIES[number]
+/**
+ * Exchange rates as relative values: units of each currency per one shared unit.
+ * Any two entries give a cross rate, so { AED: 1, INR: 22.7 } means 1 AED = ₹22.70.
+ */
+export type RateMap = Partial<Record<Currency, number>>
+/** Integer paise or fils. The currency is carried by the containing record. */
+export type MinorUnits = number
+
+export const PROJECT_STATUSES = [
+  'Completed', 'In Progress', 'Quotation Sent', 'In Discussion', 'Rejected',
+] as const
+export type ProjectStatus = typeof PROJECT_STATUSES[number]
+export type ProjectClassification = 'Committed' | 'Pipeline' | 'Excluded'
+export type PaymentStatus = 'Received' | 'Pending'
+export type InvoiceStatus = 'UNPAID' | 'PARTIALLY PAID' | 'PAID' | 'RECEIVED'
+export type BillingPeriod = 'Weekly' | 'Monthly' | 'One-off'
+
+export interface Project {
+  id: string
+  name: string
+  start_date: string | null
+  status: ProjectStatus
+  customer_id: string
+  category_id: string | null
+  agreed_hours: number | null
+  rate_per_hour: MinorUnits | null
+  /** Fixed project quote, in contract currency; takes precedence over hours × rate. */
+  fixed_fee?: MinorUnits | null
+  contract_currency: Currency | null
+}
+
+export interface Service {
+  id: string
+  customer_id: string
+  description: string
+  currency: Currency
+  service_month: string
+  billing_period: BillingPeriod
+  hours_reserved: number | null
+  manual_billable_hours: number | null
+  hourly_rate: MinorUnits | null
+  excess_hourly_rate: MinorUnits | null
+  fixed_fee: MinorUnits | null
+  linked_project_id: string | null
+}
+
+export interface ServiceTimeLog {
+  service_id: string
+  work_date: string
+  hours: number
+}
+
+export interface Invoice {
+  id: string
+  code: string
+  invoice_date: string
+  customer_id: string
+  currency: Currency
+  billed_amount: MinorUnits
+  reimbursement_amount?: MinorUnits
+  /** Total service fee locked when the invoice is saved (legacy rows may have no snapshot). */
+  billed_service_amount?: MinorUnits | null
+  pay_to_bank_id: string
+  invoice_pct: number | null
+  bonus_received: MinorUnits | null
+  /** A second currency the customer may pay in, with the agreed amount in it. Both or neither. */
+  alt_currency: Currency | null
+  alt_amount: MinorUnits | null
+  project_id: string | null
+  short_pay_approved_at?: string | null
+  short_pay_amount?: MinorUnits | null
+  service_ids: readonly string[]
+}
+
+export interface Payment {
+  id: string
+  code: string
+  invoice_id: string
+  date_received: string | null
+  payer: string | null
+  bank_account_id: string
+  amount: MinorUnits
+  status: PaymentStatus
+  reverses_payment_id?: string | null
+  voided_at?: string | null
+}
+
+export interface PaymentSnapshot {
+  /** The currency the money arrived in: the receiving bank's. Totals are kept per currency. */
+  currency: Currency
+  /** The share of the invoice this payment covers, in the invoice currency. */
+  settled_invoice_ccy: MinorUnits | null
+  /** The project's part of the payment, in the project currency. */
+  project_credit: MinorUnits | null
+}
+
+export type CalculatedPayment = Payment & PaymentSnapshot
+
+export interface Expense {
+  month: string
+  currency: Currency
+  personal: MinorUnits
+  business: MinorUnits
+}
+
+/** An amount per currency. Currencies are never added together. */
+export type CurrencyTotals = Partial<Record<Currency, MinorUnits>>
+
+export interface DailyRates {
+  date: string
+  rates: RateMap
+}
