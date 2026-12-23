@@ -1,0 +1,164 @@
+@import 'tailwindcss';
+@import 'uniwind';
+@import 'heroui-native/styles';
+@source './node_modules/heroui-native/lib';
+
+@theme static {
+  --font-normal: 'AlbertRegular';
+  --font-medium: 'AlbertMedium';
+  --font-semibold: 'AlbertSemiBold';
+  --font-bold: 'JakartaBold';
+  --font-display: 'JakartaSemiBold';
+  --radius: 9px;
+  --field-radius: 20px;
+  --field-border-width: 1px;
+
+  /* Brand color scales. The exact supplied swatches are the 500 anchors. */
+  /* Inchworm */
+  --color-lime-100: #E7FCD5;
+  --color-lime-200: #D5FAB9;
+  --color-lime-300: #C9FA9B;
+  --color-lime-400: #BFFA80;
+  --color-lime-500: #B1FA63;
+  --color-lime-600: #92D352;
+  --color-lime-700: #73AC43;
+  --color-lime-800: #558331;
+  --color-lime-900: #385A21;
+
+  /* Gunmetal */
+  --color-ink-100: #D8DEDD;
+  --color-ink-200: #7E8C8A;
+  --color-ink-300: #526462;
+  --color-ink-400: #38504F;
+  --color-ink-500: #243837;
+  --color-ink-600: #1D2D2C;
+  --color-ink-700: #162222;
+  --color-ink-800: #101C1B;
+  --color-ink-900: #091211;
+
+  /* Orange */
+  --color-orange-100: #FFF0E8;
+  --color-orange-200: #FFDCC9;
+  --color-orange-300: #FFC3A3;
+  --color-orange-400: #FE9B6A;
+  --color-orange-500: #FE7733;
+  --color-orange-600: #D9632A;
+  --color-orange-700: #B24F22;
+  --color-orange-800: #873B1A;
+  --color-orange-900: #5D2712;
+
+  /* Pale Violet */
+  --color-violet-100: #EDE8FF;
+  --color-violet-200: #DFD8FF;
+  --color-violet-300: #D0C5FF;
+  --color-violet-400: #C1B3FF;
+  --color-violet-500: #B2A1FF;
+  --color-violet-600: #9484DD;
+  --color-violet-700: #7868BA;
+  --color-violet-800: #5B4D96;
+  --color-violet-900: #3E326D;
+
+  /* American Silver */
+  --color-silver-100: #F5F5F5;
+  --color-silver-200: #EAEAEA;
+  --color-silver-300: #E2E2E2;
+  --color-silver-400: #D9D9D9;
+  --color-silver-500: #D1D1D1;
+  --color-silver-600: #B0B0B0;
+  --color-silver-700: #8D8D8D;
+  --color-silver-800: #666666;
+  --color-silver-900: #393939;
+
+  /* Bright Snow is the pure-white neutral endpoint, not a tint ramp. */
+  --color-snow-500: #FFFFFF;
+}
+
+/* Semantic aliases keep existing components on the relevant numbered shade. */
+@theme inline static {
+  --color-lime: var(--color-lime-500);
+  --color-ink: var(--color-ink-500);
+  --color-orange: var(--color-orange-500);
+  --color-violet: var(--color-violet-500);
+  --color-snow: var(--color-snow-500);
+  --color-silver: var(--color-silver-500);
+
+  --color-lime-soft: var(--color-lime-100);
+  --color-silver-soft: var(--color-silver-100);
+  --color-violet-soft: var(--color-violet-100);
+  --color-ink-soft: var(--color-ink-400);
+  --color-ink-divider: var(--color-ink-300);
+}
+/* HeroUI's published semantic tokens: numbered shades rather than unrelated
+   defaults or per-screen color mixes. 100–300 for tints, 500 for emphasis,
+   700–900 for dark-on-light accent text. */
+@theme inline static {
+  --color-background-secondary: var(--color-silver-200);
+  --color-background-tertiary: var(--color-silver-300);
+  --color-surface-hover: var(--color-silver-100);
+  --color-default-hover: var(--color-silver-300);
+  --color-default-soft: var(--color-silver-100);
+  --color-default-soft-hover: var(--color-silver-200);
+  --color-accent-hover: var(--color-lime-600);
+  --color-accent-soft: var(--color-lime-100);
+  --color-accent-soft-hover: var(--color-lime-200);
+  --color-accent-soft-foreground: var(--color-ink-500);
+  --color-success-hover: var(--color-lime-600);
+  --color-success-soft: var(--color-lime-100);
+  --color-success-soft-hover: var(--color-lime-200);
+  --color-success-soft-foreground: var(--color-lime-900);
+  --color-warning-hover: var(--color-orange-400);
+  --color-warning-soft: var(--color-orange-100);
+  --color-warning-soft-hover: var(--color-orange-200);
+  --color-warning-soft-foreground: var(--color-orange-900);
+  --color-danger-soft-foreground: #9E2323;
+  --color-field-hover: var(--color-silver-100);
+  --color-field-border-hover: var(--color-ink-300);
+  --color-field-border-focus: var(--color-ink-500);
+  --color-separator-secondary: var(--color-silver-300);
+  --color-separator-tertiary: var(--color-silver-500);
+  --color-border-secondary: var(--color-ink-200);
+  --color-border-tertiary: var(--color-ink-300);
+}
+@layer theme {
+  :root {
+    @variant light {
+      --background: var(--color-silver-100);
+      --foreground: var(--color-ink-500);
+      --surface: var(--color-snow-500);
+      --surface-foreground: var(--color-ink-500);
+      --surface-secondary: var(--color-silver-100);
+      --surface-secondary-foreground: var(--color-ink-500);
+      --surface-tertiary: var(--color-silver-200);
+      --surface-tertiary-foreground: var(--color-ink-500);
+      --overlay: var(--color-snow-500);
+      --overlay-foreground: var(--color-ink-500);
+      --muted: var(--color-ink-300);
+      --accent: var(--color-lime-500);
+      --accent-foreground: var(--color-ink-500);
+      --default: var(--color-silver-200);
+      --default-foreground: var(--color-ink-500);
+      --fill: var(--color-silver-200);
+      --fill-hover: var(--color-silver-300);
+      --field-background: var(--color-snow-500);
+      --field-foreground: var(--color-ink-500);
+      --field-placeholder: var(--color-ink-300);
+      /* Silver for decorative dividers; darker neutral for recognizable input boundaries. */
+      --field-border: var(--color-ink-200);
+      --segment: var(--color-ink-500);
+      --segment-foreground: var(--color-snow-500);
+      --success: var(--color-lime-500);
+      --success-foreground: var(--color-ink-500);
+      --warning: var(--color-orange-500);
+      --warning-foreground: var(--color-ink-500);
+      /* Red is reserved for errors and destructive operations. */
+      --danger: #B3261E;
+      --danger-foreground: var(--color-snow-500);
+      --border: var(--color-ink-200);
+      --separator: var(--color-silver-500);
+      --focus: var(--color-ink-500);
+      --link: var(--color-ink-500);
+      --surface-shadow: 0 0 0 1px rgba(36,56,55,0.06);
+      --field-shadow: 0 0 #0000;
+    }
+  }
+}
