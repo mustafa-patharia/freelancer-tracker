@@ -18,7 +18,7 @@ export function createBankTransfersRepository(db: DbClient) {
     const banks = createBankAccountsRepository(db)
     const from = requireFound(banks.getById(input.from_bank_id), 'Source bank', input.from_bank_id)
     const to = requireFound(banks.getById(input.to_bank_id), 'Destination bank', input.to_bank_id)
-    if (from.id === to.id) throw new Error('Choose two different bank accounts.')
+    if (from.id === to.id) throw new Error('Choose two different accounts.')
     const date = new Date(input.transfer_date + 'T00:00:00Z')
     if (!/^\d{4}-\d{2}-\d{2}$/.test(input.transfer_date) || !Number.isFinite(date.getTime()) ||
         date.toISOString().slice(0, 10) !== input.transfer_date) throw new Error('Enter a valid transfer date.')

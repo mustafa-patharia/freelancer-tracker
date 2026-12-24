@@ -4,6 +4,7 @@ import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/d
 import { Button, Dialog, Label, LinkButton, useThemeColor } from 'heroui-native';
 import { SvgXml } from 'react-native-svg';
 import { icons } from '../lib/icons';
+import { useDark } from '../lib/theme';
 
 // Form adapter only: all calendar behaviour belongs to the native date picker.
 type Props = {
@@ -29,10 +30,10 @@ function isoDate(date: Date, monthOnly: boolean) {
 }
 
 export default function DateField({label,value,onChange,optional,disabled,monthOnly=false,maximumDate}: Props) {
-  const ink=useThemeColor('foreground');
+  const ink=useThemeColor('foreground'),dark=useDark();
   const [open,setOpen] = useState(false);
   const [draft,setDraft] = useState(() => localDate(value));
-  const display = value ? localDate(value).toLocaleDateString('en-GB',monthOnly?{month:'long',year:'numeric'}:{day:'numeric',month:'short',year:'numeric'}) : monthOnly?'Select month':'Select date';
+  const display = value ? localDate(value).toLocaleDateString('en-GB',monthOnly?{month:'long',year:'numeric'}:{day:'numeric',month:'short',year:'numeric'}) : monthOnly?'Select Month':'Select Date';
   const show=()=>{
     const current=localDate(value);
     if(Platform.OS==='android'){
@@ -52,7 +53,7 @@ export default function DateField({label,value,onChange,optional,disabled,monthO
     {Platform.OS!=='android'&&<Dialog isOpen={open} onOpenChange={setOpen}>
       <Dialog.Portal><Dialog.Overlay/><Dialog.Content className="gap-4">
         <Dialog.Title>{label}</Dialog.Title><Dialog.Close/>
-        <DateTimePicker value={draft} mode="date" display="inline" maximumDate={maximumDate} onValueChange={(_event,date)=>setDraft(date)} themeVariant="light"/>
+        <DateTimePicker value={draft} mode="date" display="inline" maximumDate={maximumDate} onValueChange={(_event,date)=>setDraft(date)} themeVariant={dark?'dark':'light'}/>
         <Button onPress={()=>{onChange(isoDate(draft,monthOnly));setOpen(false);}}>Confirm</Button>
       </Dialog.Content></Dialog.Portal>
     </Dialog>}

@@ -32,17 +32,28 @@ export const CURRENCY_INFO: Record<Currency, { symbol: string; name: string }> =
   GBP: { symbol: '\u00A3', name: 'British pound' },
 }
 
-export function formatMoney(amount: MinorUnits, currency: Currency): string {
-  const sign = amount < 0 ? '-' : ''
+/** The number alone, grouped as its currency writes it: 1,01,472 for rupees, 101,472.00 for the rest. */
+export function formatAmount(amount: MinorUnits, currency: Currency): string {
   const absolute = Math.abs(amount)
   const whole = String(Math.trunc(absolute / 100))
   const fraction = String(absolute % 100).padStart(2, '0')
-  const symbol = CURRENCY_INFO[currency].symbol
-  if (currency !== 'INR') {
-    return `${sign}${symbol}${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${fraction}`
-  }
-  // Indian grouping (1,01,472); whole rupees drop the paise, as in the workbook.
+  if (currency !== 'INR') return `${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${fraction}`
+  // Indian grouping; whole rupees drop the paise, as in the workbook.
   const prefix = whole.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ',')
   const grouped = prefix ? `${prefix},${whole.slice(-3)}` : whole
-  return `${sign}${symbol}${grouped}${fraction === '00' ? '' : `.${fraction}`}`
+  return `${grouped}${fraction === '00' ? '' : `.${fraction}`}`
+}
+
+/** What stands in for a figure while amounts are hidden. The length never changes, so it gives no hint of the size. */
+export const HIDDEN_AMOUNT = '\u2022\u2022\u2022\u2022'
+
+/** The currency without its figure or sign, for a screen someone else may see. */
+export function hideMoney(_amount: MinorUnits, currency: Currency): string {
+  return formatMoney(0, currency).replace(/[\d.,]+$/, HIDDEN_AMOUNT)
+}
+
+export function formatMoney(amount: MinorUnits, currency: Currency): string {
+  // The dirham and riyal signs are wide, so they stand a space apart from the amount. It never breaks across lines.
+  const gap = currency === 'AED' || currency === 'SAR' ? '\u00A0' : ''
+  return `${amount < 0 ? '-' : ''}${CURRENCY_INFO[currency].symbol}${gap}${formatAmount(amount, currency)}`
 }

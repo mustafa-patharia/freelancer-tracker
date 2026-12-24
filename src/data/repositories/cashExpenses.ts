@@ -4,7 +4,7 @@ import { createExpenseItemsRepository } from './expenseItems'
 import { createExpensesRepository } from './expenses'
 import { createPayablesRepository } from './payables'
 
-export function listCashExpenses(db: DbClient): ExpenseRow[] {
+export function listCashExpenses(db: DbClient): (ExpenseRow & { category_id?: string | null })[] {
   const payables = createPayablesRepository(db)
   const bills = new Map(payables.list().map(bill => [bill.id, bill]))
   const payments = payables.listPayments().flatMap(payment => {

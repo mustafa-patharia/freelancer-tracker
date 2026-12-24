@@ -93,11 +93,16 @@ function buildSnapshotAndValidate(
     }
   }
 
+  const payments = paymentsWhere(executor, 'invoice_id = ? AND id <> ? AND deleted_at IS NULL', [invoice.id, candidate.id])
+  const invoiceErrors = validateInvoicePayment(invoice, payments)
+  if (invoiceErrors.length > 0) throw new Error(invoiceErrors[0])
+
   const snapshot = calculatePaymentSnapshot(candidate, {
     invoice,
     bank_currency: bank.currency,
     project,
     services: billedServices,
+    payments,
   })
 
   const validation = validatePayment({
@@ -134,15 +139,6 @@ export function createPaymentsRepository(db: DbClient) {
       const id = uuidV7()
       const code = input.code ?? nextCode(tx, 'payments', 'PAY-', 4)
       const now = nowIsoUtc()
-
-      const existingForInvoice = paymentsWhere(tx, 'invoice_id = ? AND deleted_at IS NULL', [input.invoice_id])
-      const invoiceErrors = validateInvoicePayment(
-        { id, invoice_id: input.invoice_id },
-        existingForInvoice,
-      )
-      if (invoiceErrors.length > 0) {
-        throw new Error(invoiceErrors[0])
-      }
 
       const candidate: Payment = {
         id,

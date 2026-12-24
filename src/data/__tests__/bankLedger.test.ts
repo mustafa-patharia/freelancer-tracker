@@ -38,7 +38,7 @@ test('bank ledger distinguishes equal-currency accounts, expenses, and transfer 
     expect(() => r.bankAccounts.update(source.id, { currency: 'AED' })).toThrow('Currency cannot be changed')
     expect(r.bankAccounts.canDelete(dest.id)).toBe(false)
     expect(() => r.bankTransfers.create({ from_bank_id: source.id, to_bank_id: source.id,
-      sent_amount: 1, exchange_rate: 1, rate_source: 'manual', transfer_date: '2026-12-20' })).toThrow('different bank')
+      sent_amount: 1, exchange_rate: 1, rate_source: 'manual', transfer_date: '2026-12-20' })).toThrow('different accounts')
     expect(() => r.bankTransfers.create({ from_bank_id: source.id, to_bank_id: fx.id,
       sent_amount: 1, exchange_rate: 0, rate_source: 'manual', transfer_date: '2026-12-20' })).toThrow()
     r.bankTransfers.softDelete(crossed.id)
@@ -202,9 +202,9 @@ test('receipt PDF escapes user text and shows actual received bank and zero bala
     const invoice = await r.invoices.create({ customer_id: customer.id, project_id: project.id, invoice_date: '2026-12-01',
       currency: 'INR', billed_amount: 10000, pay_to_bank_id: bank.id })
     await r.payments.create({ invoice_id: invoice.id, bank_account_id: bank.id, status: 'Received', amount: 10000, date_received: '2026-12-02' })
-    const pdf = invoicePdf({ invoice, customer, bank, project, services: [], payments: r.payments.list(), profile: { name: 'Alex & Kim' } })
-    expect(pdf.html).toContain('Payment receipt')
-    expect(pdf.html).toContain('Paid to')
+    const pdf = invoicePdf({ invoice, customer, accounts: [bank], project, services: [], payments: r.payments.list(), profile: { name: 'Alex & Kim' } })
+    expect(pdf.html).toContain('Payment Receipt')
+    expect(pdf.html).toContain('Paid To')
     expect(pdf.html).toContain('&lt;script&gt;unsafe&lt;/script&gt;')
     expect(pdf.html).not.toContain('<script>')
     expect(pdf.html).toContain('Alex &amp; Kim')
@@ -298,7 +298,7 @@ test('fixed quotes, service snapshots, one pending receipt, hidden banks and tra
     expect(pending.date_received).toBeNull()
     expect(readBankActivity(db, aed.id)).toHaveLength(2)
     expect(financialOverview(readMoneyJournal(db))).toContainEqual({ currency: 'AED', cash: 10_000, receivable: 230_000, payable: 0, customerCredit: 0 })
-    await expect(r.payments.create({ invoice_id: invoice.id, bank_account_id: aed.id, amount: 230_000, status: 'Received', date_received: '2026-12-05' })).rejects.toThrow('already has a payment')
+    await expect(r.payments.create({ invoice_id: invoice.id, bank_account_id: aed.id, amount: 0, status: 'Received', date_received: '2026-12-05' })).rejects.toThrow('positive receipt amount')
     await expect(r.payments.update(pending.id, { status: 'Received', date_received: '2026-02-30' })).rejects.toThrow('valid receipt date')
     const received = await r.payments.update(pending.id, { status: 'Received', date_received: '2026-12-05' })
     expect(received.project_credit).toBe(200_000)
@@ -326,8 +326,11 @@ test('fixed quotes, service snapshots, one pending receipt, hidden banks and tra
     // and derives its historical service subtotal when sufficient data exists.
     const v7 = await makeBackup(db)
     v7.version = 7
+    delete v7.tables.expense_categories
+    for (const row of v7.tables.expense_items!) delete row.category_id
     for (const row of v7.tables.projects!) { delete row.fixed_fee; row.agreed_hours = 20; row.rate_per_hour = 10_000 }
     for (const row of v7.tables.invoices!) delete row.billed_service_amount
+    for (const row of v7.tables.bank_accounts!) for (const key of ['kind', 'use_for_expenses', 'receive_payments']) delete row[key]
     await restoreBackup(db, v7)
     expect(calculateProject(r.projects.getById(project.id)!, [], []).expected).toBe(200_000)
     expect(r.payments.getById(received.id)?.project_credit).toBe(200_000)

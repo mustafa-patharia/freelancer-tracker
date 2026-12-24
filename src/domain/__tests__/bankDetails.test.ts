@@ -10,8 +10,8 @@ test('share text contains payment instructions but excludes private financial da
     code: 'BNK-01', nickname: 'Private savings', balance: 653000,
   }
   expect(formatBankDetails(bank)).toBe([
-    'Bank details', 'Account holder: Example Holder', 'Bank: Example Bank', 'Currency: INR',
-    'Account number: 00012345', 'IFSC / SWIFT: ABCD0000001', 'UPI ID: example@upi',
+    'Bank Details', 'Account Holder: Example Holder', 'Bank: Example Bank', 'Currency: INR',
+    'Account Number: 00012345', 'IFSC / SWIFT: ABCD0000001', 'UPI ID: example@upi',
   ].join('\n'))
 })
 
@@ -20,7 +20,7 @@ test('share text supports international banks and skips blank optional fields', 
     holder: '  Example Holder  ', bank_name: 'Example Bank', currency: 'AED',
     account_number: ' ', iban: 'AE 00 1234 5678', ifsc_swift: 'ABCD AE XX', upi_id: null,
   })).toBe([
-    'Bank details', 'Account holder: Example Holder', 'Bank: Example Bank', 'Currency: AED',
+    'Bank Details', 'Account Holder: Example Holder', 'Bank: Example Bank', 'Currency: AED',
     'IFSC / SWIFT: ABCD AE XX', 'IBAN: AE 00 1234 5678',
   ].join('\n'))
 })

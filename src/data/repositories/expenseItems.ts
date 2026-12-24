@@ -25,9 +25,9 @@ export function createExpenseItemsRepository(db: DbClient) {
     const record = validate(input)
     const now = nowIsoUtc(), id = uuidV7()
     db.execute(`INSERT INTO expense_items (id, expense_date, description, bank_account_id, currency, amount, kind, project_id,
-      cost_treatment, project_amount, project_currency, invoice_id, created_at, updated_at, deleted_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, NULL)`, [id, record.expense_date, record.description.trim(), record.bank_account_id,
-        record.currency, record.amount, record.kind, record.project_id, record.cost_treatment, record.project_amount, record.project_currency, now, now])
+      cost_treatment, project_amount, project_currency, category_id, invoice_id, created_at, updated_at, deleted_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, NULL)`, [id, record.expense_date, record.description.trim(), record.bank_account_id,
+        record.currency, record.amount, record.kind, record.project_id, record.cost_treatment, record.project_amount, record.project_currency, record.category_id ?? null, now, now])
     return requireFound(getById(id), 'Expense', id)
   }
   function update(id: string, input: CreateExpenseItemInput) {
@@ -35,8 +35,9 @@ export function createExpenseItemsRepository(db: DbClient) {
     if (existing.invoice_id) throw new Error('Remove the expense from its invoice before editing it.')
     const r = validate(input)
     db.execute(`UPDATE expense_items SET expense_date=?, description=?, bank_account_id=?, currency=?, amount=?, kind=?,
-      project_id=?, cost_treatment=?, project_amount=?, project_currency=?, updated_at=? WHERE id=? AND deleted_at IS NULL`,
-      [r.expense_date, r.description.trim(), r.bank_account_id, r.currency, r.amount, r.kind, r.project_id, r.cost_treatment, r.project_amount, r.project_currency, nowIsoUtc(), id])
+      project_id=?, cost_treatment=?, project_amount=?, project_currency=?, category_id=?, updated_at=? WHERE id=? AND deleted_at IS NULL`,
+      [r.expense_date, r.description.trim(), r.bank_account_id, r.currency, r.amount, r.kind, r.project_id, r.cost_treatment, r.project_amount, r.project_currency,
+        r.category_id === undefined ? existing.category_id : r.category_id, nowIsoUtc(), id])
     return requireFound(getById(id), 'Expense', id)
   }
   function softDelete(id: string) {

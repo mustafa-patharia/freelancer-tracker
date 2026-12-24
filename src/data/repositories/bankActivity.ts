@@ -44,7 +44,7 @@ export function readBankActivity(db: DbClient, bankId: string): BankActivity[] {
     if (t.from_bank_id !== bankId && t.to_bank_id !== bankId) continue
     const incoming = t.to_bank_id === bankId
     rows.push({ key: 'transfer:' + t.id, date: t.transfer_date, title: incoming ? 'Transfer in' : 'Transfer out',
-      description: (incoming ? 'From ' : 'To ') + (banks.get(incoming ? t.from_bank_id : t.to_bank_id) ?? 'bank'),
+      description: (incoming ? 'From ' : 'To ') + (banks.get(incoming ? t.from_bank_id : t.to_bank_id) ?? 'account'),
       change: incoming ? t.received_amount : -t.sent_amount, source: 'transfer', sourceId: t.id })
   }
   return rows.sort((a, b) => b.date.localeCompare(a.date) || b.key.localeCompare(a.key))

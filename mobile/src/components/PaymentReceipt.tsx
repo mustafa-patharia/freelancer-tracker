@@ -17,7 +17,7 @@ export default function PaymentReceipt({ payment, onChanged }: { payment: Paymen
   return <View className="gap-2">
     <ReceiptField receipt={receipt} data={data} busy={form.busy} locked={!!payment.voided_at}
       onChoose={() => void form.submit(async () => { const next = await pickReceipt(); if (next) await save(next); })}
-      onRemove={() => Alert.alert('Remove receipt?', 'The file is deleted from the app. The payment stays.', [{ text: 'Cancel', style: 'cancel' },
+      onRemove={() => Alert.alert('Remove Receipt?', 'The file is deleted from the app. The payment stays.', [{ text: 'Cancel', style: 'cancel' },
         { text: 'Remove', style: 'destructive', onPress: () => void form.submit(() => save(null)) }])}
       onOpen={() => void form.submit(async () => {
         const file = receipt && repos.paymentReceipts.data(receipt.id);

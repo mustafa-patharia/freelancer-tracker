@@ -75,14 +75,23 @@ export function calculateProjectShare(
 /**
  * Where an invoice stands. The balance is counted in the currency it is being paid in, against the
  * amount the invoice asks for in that currency, so a second-currency payment is never converted.
+ * Payments in both currencies are counted together through the share of the invoice each one covers.
  */
 function invoiceSettlement(invoice: Invoice, payments: readonly CalculatedPayment[]) {
   const received = payments.filter(payment =>
     payment.invoice_id === invoice.id && payment.status === 'Received',
   )
   const applied = received.reduce((total, payment) => total + (payment.settled_invoice_ccy ?? 0), 0)
-  const live = received.filter(payment => payment.reverses_payment_id == null && payment.voided_at == null)
-  const paid_currency = live.at(-1)?.currency ?? invoice.currency
+  const currencies = new Set(received
+    .filter(payment => payment.reverses_payment_id == null && payment.voided_at == null)
+    .map(payment => payment.currency))
+  if (currencies.size > 1) {
+    return {
+      applied, receivable: Math.max(0, invoice.billed_amount - applied), paid_currency: invoice.currency,
+      unsettled: received.some(payment => payment.amount > 0 && payment.settled_invoice_ccy == null),
+    }
+  }
+  const paid_currency = [...currencies][0] ?? invoice.currency
   const due = amountDueIn(invoice, paid_currency) ?? invoice.billed_amount
   const paid = received
     .filter(payment => payment.currency === paid_currency)
@@ -90,6 +99,24 @@ function invoiceSettlement(invoice: Invoice, payments: readonly CalculatedPaymen
   const receivable = Math.max(0, due - paid)
   const unsettled = received.some(payment => payment.amount > 0 && payment.settled_invoice_ccy == null)
   return { applied, receivable, paid_currency, unsettled }
+}
+
+/** What is still to pay in `currency`, or null when the invoice cannot be paid in it. */
+export function remainingIn(
+  invoice: Invoice, payments: readonly CalculatedPayment[], currency: Currency,
+): MinorUnits | null {
+  const { applied, receivable, paid_currency } = invoiceSettlement(invoice, payments)
+  if (currency === paid_currency) return receivable
+  const due = amountDueIn(invoice, currency)
+  if (due == null || invoice.billed_amount <= 0) return due
+  return roundDecimal(due * Math.max(0, invoice.billed_amount - applied) / invoice.billed_amount)
+}
+
+/** An invoice takes payments until its total, and any bonus on it, is in or a shortfall is accepted. */
+export function canTakePayment(invoice: Invoice, payments: readonly CalculatedPayment[]): boolean {
+  const { applied, receivable } = invoiceSettlement(invoice, payments)
+  if (receivable > 0) return invoice.short_pay_approved_at == null || invoice.short_pay_amount !== receivable
+  return applied < invoice.billed_amount + (invoice.bonus_received ?? 0)
 }
 
 /** A shortfall under 1.00 in the currency paid can be accepted as paid. */
@@ -111,7 +138,7 @@ export function calculateInvoice(
   const paid_bonus = calculatePaidBonus(invoice, applied)
   const service_subtotal = calculateServiceSubtotal(invoice, services)
   const project_share = calculateProjectShare(invoice, service_subtotal, paid_bonus)
-  const pdf_title = status === 'PAID' ? 'Payment receipt' : 'Invoice'
+  const pdf_title = status === 'PAID' ? 'Payment Receipt' : 'Invoice'
   return {
     applied, receivable, paid_currency, approved_shortfall, status, paid_milestone_pct, paid_bonus,
     service_subtotal, project_share, pdf_title,

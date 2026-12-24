@@ -1,5 +1,7 @@
 import type { DbClient, DbExecutor, SqlRow, SqlValue } from '../db'
 import { MIGRATIONS } from '../migrations'
+import { DEFAULT_EXPENSE_CATEGORIES } from '../migrations/014_expense_categories'
+import { withoutPaymentGuards } from '../paymentGuards'
 import { legacyServiceSubtotal } from '../migrations/009_invoice_service_snapshot'
 import type { Invoice, Service, ServiceTimeLog } from '../../domain'
 
@@ -7,12 +9,13 @@ import type { Invoice, Service, ServiceTimeLog } from '../../domain'
 export const BACKUP_TABLES = [
   'settings', 'categories', 'customers', 'bank_accounts', 'projects', 'services', 'service_time_logs',
   'invoices', 'invoice_services', 'payments', 'expenses', 'fx_rates', 'bank_transfers', 'vendor_bills',
-  'bill_payments', 'expense_items', 'payment_receipts',
+  'bill_payments', 'expense_categories', 'expense_items', 'payment_receipts',
 ] as const
 /** Credentials stay on the device: never written to a backup, never replaced by one. */
-const DEVICE_SETTINGS: readonly unknown[] = ['exchange_api_key']
-const OLD_VERSIONS: readonly unknown[] = [7, 8, 9]
-const TRIGGERS = ['trg_payments_received_immutable_update', 'trg_payments_received_immutable_delete'] as const
+const DEVICE_SETTINGS: readonly unknown[] = ['exchange_api_key', 'ai_connection']
+const OLD_VERSIONS: readonly unknown[] = [7, 8, 9, 10, 11, 12, 13]
+/** Cash accounts and their switches arrived in version 11. */
+const ACCOUNT_DEFAULTS = { kind: 'bank', use_for_expenses: 1, receive_payments: 1 }
 const VERSION = MIGRATIONS.at(-1)!.version
 export interface Backup {
   format: 'freelancer-tracker-backup'
@@ -41,9 +44,13 @@ export function validateBackup(db: DbExecutor, input: unknown): Backup {
       typeof backup.tables !== 'object') throw new Error('This backup is not compatible with the current app schema.')
   for (const table of BACKUP_TABLES) {
     const cols = columns(db, table).filter(col => !(backup.version === 7 && table === 'projects' && col === 'fixed_fee') &&
-      !((backup.version === 7 || backup.version === 8) && table === 'invoices' && col === 'billed_service_amount'))
+      !((backup.version === 7 || backup.version === 8) && table === 'invoices' && col === 'billed_service_amount') &&
+      !(backup.version! < 11 && table === 'bank_accounts' && col in ACCOUNT_DEFAULTS) &&
+      !(backup.version! < 14 && table === 'expense_items' && col === 'category_id'))
     // Receipts arrived in version 10; an older backup simply has none.
-    if (table === 'payment_receipts' && backup.version !== VERSION) continue
+    if (table === 'payment_receipts' && backup.version! < 10) continue
+    // Expense categories arrived in version 14; an older backup gets the starting ones.
+    if (table === 'expense_categories' && backup.version! < 14) continue
     const rows = backup.tables[table]
     if (!Array.isArray(rows)) throw new Error(`Missing table: ${table}.`)
     for (const row of rows) {
@@ -52,8 +59,14 @@ export function validateBackup(db: DbExecutor, input: unknown): Backup {
     }
   }
   if (backup.version !== VERSION) {
-    const tables: Record<string, SqlRow[]> = { ...backup.tables, payment_receipts: [] }
-    if (backup.version === 9) return { ...backup as Backup, version: VERSION, tables }
+    const tables: Record<string, SqlRow[]> = {
+      ...backup.tables, payment_receipts: backup.tables.payment_receipts ?? [], expense_categories: [...DEFAULT_EXPENSE_CATEGORIES],
+      expense_items: backup.tables.expense_items!.map(row => ({ ...row, category_id: null })),
+    }
+    // Versions 12 and 13 only changed sync's own tables and triggers, which are not in a backup.
+    if (backup.version! >= 11) return { ...backup as Backup, version: VERSION, tables }
+    tables.bank_accounts = tables.bank_accounts!.map(row => ({ ...row, ...ACCOUNT_DEFAULTS }))
+    if (backup.version === 9 || backup.version === 10) return { ...backup as Backup, version: VERSION, tables }
     if (backup.version === 7) tables.projects = tables.projects!.map(row => ({ ...row, fixed_fee: null }))
     const services = tables.services!.filter(row => row.deleted_at == null) as unknown as Service[]
     const logs = tables.service_time_logs!.filter(row => row.deleted_at == null) as unknown as ServiceTimeLog[]
@@ -66,17 +79,10 @@ export function validateBackup(db: DbExecutor, input: unknown): Backup {
   }
   return backup as Backup
 }
-/** Drop only the trusted database's immutable-payment guards inside the restore transaction.
- * Their original SQL is restored before commit; any failure rolls back the whole replacement. */
+/** Replaces everything; any failure rolls back the whole replacement. Sync is turned off, so older records never overwrite the online copy unasked. */
 export async function restoreBackup(db: DbClient, input: unknown) {
-  await db.transaction(async tx => {
+  await db.transaction(tx => withoutPaymentGuards(tx, async () => {
     const backup = validateBackup(tx, input)
-    const guards = TRIGGERS.map(name => {
-      const sql = tx.execute<{ sql: string }>('SELECT sql FROM sqlite_master WHERE type=? AND name=?', ['trigger', name]).rows._array[0]?.sql
-      if (!sql) throw new Error('Missing payment integrity guard.')
-      tx.execute(`DROP TRIGGER "${name}"`)
-      return sql
-    })
     const deviceSettings = tx.execute('SELECT * FROM settings').rows._array.filter(row => DEVICE_SETTINGS.includes(row.key))
     for (const table of [...BACKUP_TABLES].reverse()) tx.execute(`DELETE FROM "${table}"`)
     for (const table of BACKUP_TABLES) {
@@ -89,8 +95,8 @@ export async function restoreBackup(db: DbClient, input: unknown) {
       for (const row of rows) tx.execute(sql, cols.map(col => row[col]!))
     }
     if (tx.execute('PRAGMA foreign_key_check').rows.length) throw new Error('Backup has broken references.')
-    for (const guard of guards) tx.execute(guard)
-  })
+    tx.execute('DELETE FROM sync_state')
+  }))
 }
 
 // UTF-8 base64 without Node/DOM APIs, to share with the existing native file module.

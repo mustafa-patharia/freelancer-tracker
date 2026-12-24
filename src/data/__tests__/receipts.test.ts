@@ -73,7 +73,15 @@ test('backups carry receipts but never the API key, and older backups still rest
   expect(r.settings.get('exchange_api_key')).toBe('device-key')
   expect(r.paymentReceipts.data(r.paymentReceipts.getByPayment(payment.id)!.id)).toBe(pdf.data)
 
-  const old = await makeBackup(db)
+  // Version 10 has receipts, but no cash accounts or account switches yet.
+  const beforeCash = await makeBackup(db)
+  beforeCash.version = 10
+  for (const row of beforeCash.tables.bank_accounts!) for (const key of ['kind', 'use_for_expenses', 'receive_payments']) delete row[key]
+  const old = JSON.parse(JSON.stringify(beforeCash)) as typeof beforeCash
+  await restoreBackup(db, beforeCash)
+  expect(r.paymentReceipts.getByPayment(payment.id)?.file_name).toBe(pdf.file_name)
+  expect(r.bankAccounts.list()[0]).toMatchObject({ kind: 'bank', use_for_expenses: 1, receive_payments: 1 })
+
   old.version = 9
   delete old.tables.payment_receipts
   old.tables.settings!.push({ ...old.tables.settings![0]!, key: 'exchange_api_key', value: 'key-in-old-backup' })
@@ -103,5 +111,5 @@ test('a sheet that nearly matches says which headings it needs', () => {
   XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([['Bank code', 'Currency', 'Account name'], ['B1', 'INR', 'Alex']]), 'Bank')
   const result = readWorkbook(XLSX.write(book, { type: 'base64', bookType: 'xlsx' }) as string)
   expect(result.tables).toEqual({})
-  expect(result.incomplete).toEqual([{ name: 'Bank', missing: ['Account holder', 'Bank name'] }])
+  expect(result.incomplete).toEqual([{ name: 'Bank', missing: ['Bank name'] }])
 })

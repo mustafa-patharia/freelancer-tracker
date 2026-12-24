@@ -40,6 +40,9 @@ export type CustomerRow = SyncColumns & {
   default_payer: string | null
 }
 
+/** Cash is an account like a bank: it holds a balance, but has no bank details. */
+export type AccountKind = 'bank' | 'cash'
+
 export type BankAccountRow = SyncColumns & {
   id: string
   code: string
@@ -53,6 +56,11 @@ export type BankAccountRow = SyncColumns & {
   nickname: string | null
   opening_balance: MinorUnits
   show_on_dashboard: 0 | 1
+  kind: AccountKind
+  /** Offered when recording an expense or paying a bill. */
+  use_for_expenses: 0 | 1
+  /** Offered when invoicing and when recording a client payment. */
+  receive_payments: 0 | 1
 }
 
 export type ProjectRow = Project & SyncColumns
@@ -109,8 +117,10 @@ export type CreateCustomerInput = {
 }
 
 export type CreateBankAccountInput = {
+  kind?: AccountKind
   currency: Currency
-  holder: string
+  /** Required for a bank account only. */
+  holder?: string
   bank_name: string
   account_number?: string | null
   ifsc_swift?: string | null
@@ -119,6 +129,8 @@ export type CreateBankAccountInput = {
   nickname?: string | null
   opening_balance?: MinorUnits
   show_on_dashboard?: 0 | 1
+  use_for_expenses?: 0 | 1
+  receive_payments?: 0 | 1
   code?: string
 }
 
@@ -267,5 +279,7 @@ export type ExpenseItemRow = SyncColumns & {
   project_amount: MinorUnits | null
   project_currency: Currency | null
   invoice_id: string | null
+  /** From the expense categories, not the project ones. */
+  category_id: string | null
 }
-export type CreateExpenseItemInput = Omit<ExpenseItemRow, keyof SyncColumns | 'id' | 'currency' | 'project_currency' | 'invoice_id'>
+export type CreateExpenseItemInput = Omit<ExpenseItemRow, keyof SyncColumns | 'id' | 'currency' | 'project_currency' | 'invoice_id' | 'category_id'> & { category_id?: string | null }

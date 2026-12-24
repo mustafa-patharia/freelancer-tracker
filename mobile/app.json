@@ -5,19 +5,26 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.patharia.freelancertracker.mobile"
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#C9F03F",
-        "foregroundImage": "./assets/android-icon-foreground.png"
+        "backgroundColor": "#B1FA63",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "allowBackup": false,
       "predictiveBackGestureEnabled": false,
-      "package": "com.patharia.freelancertracker.mobile"
+      "package": "com.patharia.freelancertracker.mobile",
+      "versionCode": 1,
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"

@@ -106,8 +106,8 @@ test('bad rows are reported with their row number and the rest still imports', a
     { sheet: 'Payments', row: 2, message: 'Amount: "ninety" is not an amount.' },
     // This file has no C-002, so the service and invoice that name it cannot link.
     { sheet: 'Services', row: 2, message: 'Customer code C-002 is not in the Customers sheet or the app.' },
-    { sheet: 'Time logs', row: 2, message: 'Service code SVC-0001 is not in the Services sheet or the app.' },
-    { sheet: 'Time logs', row: 3, message: 'Service code SVC-0001 is not in the Services sheet or the app.' },
+    { sheet: 'Time Logs', row: 2, message: 'Service code SVC-0001 is not in the Services sheet or the app.' },
+    { sheet: 'Time Logs', row: 3, message: 'Service code SVC-0001 is not in the Services sheet or the app.' },
     { sheet: 'Invoices', row: 3, message: 'Customer code C-002 is not in the Customers sheet or the app. Service codes not found: SVC-0001.' },
     { sheet: 'Payments', row: 3, message: 'Invoice INV-9999 is not in the Invoices sheet or the app.' },
   ])
@@ -166,4 +166,61 @@ test('preview runs database validations, rolls back every write, and accepts a f
   const r = createRepositories(db)
   expect(r.projects.list()[0]?.fixed_fee).toBe(200_000)
   expect(r.payments.list()[0]?.date_received).toBeNull()
+})
+
+test('review lists the records in each sheet, with what happens to every row', async () => {
+  const { tables } = readWorkbook(sampleWorkbook({
+    Customers: [['Customer code', 'Client name', 'Billing email'], ['C-001', 'Northwind Studio', 'accounts@northwind.example'], ['C-001', 'Northwind again', null], ['C-002', null, null]],
+  }))
+  const { counts } = await importTables(db, tables, false)
+  const records = (key: string) => counts.find(sheet => sheet.key === key)!.records
+  expect(records('customers')).toEqual([
+    { row: 2, title: 'Northwind Studio', detail: 'C-001, accounts@northwind.example', status: 'added' },
+    { row: 3, title: 'Northwind again', detail: 'C-001', status: 'existing' },
+    { row: 4, title: 'Row 4', detail: 'C-002', status: 'skipped', message: 'Client name is empty.' },
+  ])
+  expect(records('projects')[0]).toMatchObject({ title: 'Storefront rebuild', detail: 'C-001, In Progress' })
+  expect(records('payments')[0]!.detail).toBe('90000, BNK-INR, 2026-02-10, Received')
+  expect(records('expenses')[0]!.detail).toBe('INR, Personal ₹25,000, Business ₹3,000')
+  for (const sheet of counts) expect(sheet.records).toHaveLength(sheet.added + sheet.existing + sheet.skipped)
+})
+
+test('cash accounts, switches, transfers and dated expenses import once', async () => {
+  const { tables, ignored } = readWorkbook(sampleWorkbook({
+    'Payment Methods': [['Bank code', 'Account type', 'Currency', 'Account holder', 'Bank name', 'Show on dashboard'],
+      ['BNK-AED', null, 'AED', 'Alex', 'Bank A', null], ['BNK-INR', 'Bank', 'INR', 'Alex', 'Bank B', 'No'], ['CSH-AED', 'Cash', 'AED', null, 'Cash in Hand', null]],
+    Transfers: [['Transfer date', 'From bank code', 'To bank code', 'Amount sent', 'Amount received', 'Notes'],
+      ['2026-03-01', 'BNK-AED', 'CSH-AED', 500, null, null], ['2026-03-01', 'BNK-AED', 'CSH-AED', 500, null, 'Same again'],
+      ['2026-03-02', 'BNK-AED', 'BNK-INR', 692, 18000, 'Remittance'], ['2026-03-03', 'BNK-AED', 'BNK-INR', 10, null, null], ['2026-03-04', 'BNK-AED', 'NOPE', 10, null, null]],
+    'Expenses by Date': [['Expense date', 'Description', 'Paid from bank code', 'Amount', 'Expense type', 'Category'],
+      ['2026-03-05', 'Domain', 'CSH-AED', 85, 'Freelance', 'Hosting'], ['2026-03-05', 'Bus', 'CSH-AED', 70, 'personal', 'travel']],
+    Banks: [['nothing here']], Customers: [], Projects: [], Services: [], 'Time logs': [], Invoices: [], Payments: [], Expenses: [], Settings: [],
+  }))
+  expect(ignored).toEqual(['Banks', 'Notes'])
+  const report = await importTables(db, tables, true)
+  expect(added(report)).toEqual({ banks: 3, transfers: 3, expenseItems: 2 })
+  expect(report.issues).toEqual([
+    { sheet: 'Transfers', row: 5, message: 'Amount received is needed when the accounts hold different currencies.' },
+    { sheet: 'Transfers', row: 6, message: 'Bank code NOPE is not in the Payment Methods sheet or the app.' },
+  ])
+  const r = createRepositories(db)
+  expect(r.bankAccounts.list().map(row => [row.code, row.kind, row.show_on_dashboard])).toEqual([['BNK-AED', 'bank', 1], ['BNK-INR', 'bank', 0], ['CSH-AED', 'cash', 1]])
+  expect(r.bankTransfers.list().find(row => row.notes === 'Remittance')).toMatchObject({ sent_amount: 69_200, received_amount: 1_800_000 })
+  expect(r.expenseItems.list().map(row => [row.description, row.kind, row.currency]).sort()).toEqual([['Bus', 'personal', 'AED'], ['Domain', 'freelance', 'AED']])
+  const spentOn = new Map(r.expenseCategories.list().map(row => [row.id, row.name]))
+  expect(r.expenseItems.list().map(row => spentOn.get(row.category_id!)).sort()).toEqual(['Hosting', 'Travel'])
+  const again = await importTables(db, tables, true)
+  expect(Object.values(added(again)).every(count => count === 0)).toBe(true)
+  expect(again.counts.find(sheet => sheet.key === 'transfers')!.existing).toBe(3)
+})
+
+test('an invoice can be paid by several rows in the file', async () => {
+  const { tables } = readWorkbook(sampleWorkbook({
+    Payments: [['Invoice no.', 'Date received', 'Received into bank code', 'Amount', 'Status'],
+      ['INV-0001', '2026-02-10', 'BNK-AED', 1000, 'Received'], ['INV-0001', '2026-02-12', 'BNK-AED', 3000, 'Received'], ['INV-0001', '2026-02-13', 'BNK-AED', 5, 'Received']],
+  }))
+  const report = await importTables(db, tables, true)
+  expect(added(report).payments).toBe(2)
+  expect(report.issues).toEqual([{ sheet: 'Payments', row: 4, message: 'This invoice is already paid in full.' }])
+  expect(Object.values(added(await importTables(db, tables, true))).every(count => count === 0)).toBe(true)
 })

@@ -41,3 +41,11 @@ export function today() {
 
 export type Option = { value: string; label: string };
 export function selectedOption(options: readonly Option[], value: string) { return options.find(option => option.value === value); }
+
+export function trimmedOrNull(values: Record<string, string>) {
+  return Object.fromEntries(Object.entries(values).map(([key, value]) => [key, value.trim() || null]));
+}
+
+/** 'PARTIALLY PAID' reads as 'Partially Paid'. */
+export function statusLabel(status: string) { return status.toLowerCase().replace(/\b[a-z]/g, letter => letter.toUpperCase()); }
+export const counted = (count: number, name: string) => `${count} ${name}${count === 1 ? '' : 's'}`;

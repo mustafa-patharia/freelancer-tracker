@@ -64,23 +64,51 @@ test('tinted surfaces, semantic feedback and dark navigation use accessible shad
   expect(contrast(color('ink', 500), color('lime', 500))).toBeGreaterThanOrEqual(4.5);
 });
 
-test('HeroUI states use the actual brand ramps', () => {
-  const states = {
-    accent: 'lime-500',
-    'color-accent-hover': 'lime-600',
-    'color-accent-soft': 'lime-100',
-    'color-success-soft': 'lime-100',
-    'color-success-soft-foreground': 'lime-900',
-    'color-warning-soft': 'orange-100',
-    'color-warning-soft-foreground': 'orange-900',
-    segment: 'ink-500',
-    'segment-foreground': 'snow-500',
-    fill: 'silver-200',
-    'fill-hover': 'silver-300',
-    'field-border': 'ink-200',
-    'color-field-border-focus': 'ink-500',
-  };
-  for (const [token, shade] of Object.entries(states)) {
-    expect(css).toContain(`--${token}: var(--color-${shade});`);
+/** The tokens each theme sets, resolved to a colour. */
+function theme(name: 'light' | 'dark') {
+  const block = css.slice(css.indexOf(`@variant ${name} {`)).split(/\n {4}\}/)[0]!;
+  const tokens = Object.fromEntries([...block.matchAll(/--([\w-]+): (?:var\(--color-(\w+)-(\d+)\)|(#[0-9A-Fa-f]{6}));/g)]
+    .map(([, token, family, shade, hex]) => [token!, hex ?? color(family!, Number(shade))]));
+  return (token: string) => { if (!tokens[token]) throw new Error(`Missing in ${name}: ${token}`); return tokens[token]!; };
+}
+
+test('every token the light theme sets is also set for dark', () => {
+  const names = (block: string) => [...block.matchAll(/^ {6}--([\w-]+):/gm)].map(match => match[1]!);
+  const [, light = '', dark = ''] = css.split(/@variant (?:light|dark) \{/);
+  expect(names(light).filter(token => !names(dark).includes(token))).toEqual([]);
+});
+
+test('text is readable on every surface in both themes', () => {
+  const pairs: [string, string][] = [
+    ...['background', 'surface', 'overlay', 'fill', 'tint-neutral', 'tint-neutral-strong'].map(on => ['foreground', on] as [string, string]),
+    ['muted', 'background'], ['muted', 'surface'], ['muted', 'tint-violet-soft'], ['muted', 'warning-soft'],
+    ['field-foreground', 'field-background'], ['field-placeholder', 'field-background'], ['field-foreground', 'selection'],
+    ['accent-foreground', 'accent'], ['segment-foreground', 'segment'], ['danger-foreground', 'danger'], ['danger', 'surface'],
+    ['on-lime', 'tint-lime'], ['on-lime', 'success-soft'], ['on-orange', 'tint-orange'], ['on-orange', 'warning-soft'],
+    ['on-violet', 'tint-violet'], ['on-violet', 'tint-violet-soft'], ['on-violet', 'tint-violet-strong'],
+    ['tint-muted', 'tint-violet'], ['tint-muted', 'tint-lime'], ['tint-muted', 'tint-neutral-strong'], ['gain', 'tint-lime'],
+    ['gain', 'surface'], ['spend', 'surface'],
+    ['success-soft-foreground', 'success-soft'], ['warning-soft-foreground', 'warning-soft'], ['accent-soft-foreground', 'accent-soft'],
+  ];
+  for (const name of ['light', 'dark'] as const) {
+    const of = theme(name);
+    for (const [text, on] of pairs) expect([name, text, on, contrast(of(text), of(on)) >= 4.5]).toEqual([name, text, on, true]);
+    // The edge of a text box, and charts and rings on a card.
+    expect(contrast(of('field-border'), of('surface'))).toBeGreaterThanOrEqual(3);
+    expect(contrast(of('mark-neutral'), of('surface'))).toBeGreaterThanOrEqual(3);
   }
+  const dark = theme('dark');
+  for (const family of ['lime', 'orange', 'violet']) expect(contrast(color(family, 500), dark('surface'))).toBeGreaterThanOrEqual(3);
+  expect(contrast(color('silver', 500), color('lime', 900))).toBeGreaterThanOrEqual(4.5);
+});
+
+test('HeroUI states use the actual brand ramps', () => {
+  const of = theme('light');
+  const states: Record<string, [string, number]> = {
+    accent: ['ink', 500], 'accent-foreground': ['snow', 500], 'accent-hover': ['ink', 400], 'accent-soft': ['lime', 100],
+    'success-soft': ['lime', 100], 'success-soft-foreground': ['lime', 900], 'warning-soft': ['orange', 100], 'warning-soft-foreground': ['orange', 900],
+    segment: ['ink', 500], 'segment-foreground': ['snow', 500], fill: ['silver', 200], 'fill-hover': ['silver', 300],
+    'field-border': ['ink', 200], 'field-border-focus': ['ink', 500],
+  };
+  for (const [token, [family, shade]] of Object.entries(states)) expect(of(token)).toBe(color(family, shade));
 });

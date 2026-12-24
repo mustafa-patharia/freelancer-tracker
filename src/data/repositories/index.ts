@@ -35,6 +35,7 @@ export function createRepositories(db: DbClient) {
   return {
     settings: createSettingsRepository(db),
     categories: createCategoriesRepository(db),
+    expenseCategories: createCategoriesRepository(db, 'expense_categories'),
     customers: createCustomersRepository(db),
     bankAccounts: createBankAccountsRepository(db),
     bankTransfers: createBankTransfersRepository(db),

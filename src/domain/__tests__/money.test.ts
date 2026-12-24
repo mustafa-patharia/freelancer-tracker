@@ -1,11 +1,13 @@
 // @ts-ignore Bun provides this module and the app scaffold omits Bun's type declarations.
 import { expect, test } from 'bun:test'
 import {
-  amountDueIn, calculateDashboard, calculateInvoice, calculateMonthlyReport, calculatePaymentSnapshot, calculatePortfolio,
-  calculateProject, calculateService, calculateServiceSubtotal, convertMoney, crossRate, formatMoney, payableCurrencies,
-  settleIn, shortPayPrompt, toMinorUnits, validateInvoiceCurrency, validateInvoiceLinks, validateInvoicePayment,
+  amountDueIn, calculateDashboard, calculateInvoice, calculateMonthlyReport, calculatePaymentSnapshot, calculatePortfolio, spendingByCategory,
+  calculateProject, calculateService, calculateServiceSubtotal, convertMoney, crossRate, formatMoney, isFullyInvoiced, payableCurrencies,
+  remainingIn, settleIn, shortPayPrompt, toMinorUnits, validateInvoiceCurrency, validateInvoiceLinks, validateInvoicePayment,
   validatePayment, validateService, withPairRate,
 } from '../index'
+import { receivedSoFar } from '../project'
+import { hideMoney } from '../money'
 import type { CalculatedPayment, Currency, Expense, Invoice, Payment, Project, Service } from '../index'
 
 // Anonymised sample records. Amounts are minor units (paise, fils).
@@ -39,8 +41,8 @@ test('amounts round half away from zero and format per currency', () => {
   expect(toMinorUnits(1.005)).toBe(101)
   expect(formatMoney(1234567800, 'INR')).toBe('₹1,23,45,678')
   expect(formatMoney(-12345650, 'INR')).toBe('-₹1,23,456.50')
-  expect(formatMoney(114900, 'AED')).toBe('\u20C31,149.00')
-  expect(formatMoney(114900, 'SAR')).toBe('\u20C11,149.00')
+  expect(formatMoney(114900, 'AED')).toBe('\u20C3\u00A01,149.00')
+  expect(formatMoney(114900, 'SAR')).toBe('\u20C1\u00A01,149.00')
   expect(formatMoney(-500, 'USD')).toBe('-US$5.00')
   expect(formatMoney(123456789, 'CAD')).toBe('CA$1,234,567.89')
   expect(formatMoney(100, 'AUD')).toBe('A$1.00')
@@ -77,9 +79,9 @@ test('a payment is in its bank currency and only a payable currency is accepted'
 
   expect(validatePayment({ ...basePayment, bank_currency: 'INR', invoice: dual }).invoice_check).toBe('')
   expect(validatePayment({ ...basePayment, bank_currency: 'INR', invoice }).invoice_check)
-    .toBe('This invoice is paid in AED. Choose a bank in that currency.')
+    .toBe('This invoice is paid in AED. Choose an account in that currency.')
   expect(validatePayment({ ...basePayment, bank_currency: 'USD', invoice: dual }).invoice_check)
-    .toBe('This invoice is paid in AED or INR. Choose a bank in that currency.')
+    .toBe('This invoice is paid in AED or INR. Choose an account in that currency.')
 })
 
 test('a partial second-currency payment leaves the rest in that currency', () => {
@@ -98,7 +100,7 @@ for (const [currency, target] of [['AED', invoice], ['INR', dual]] as const) {
 
     const approved = { ...target, short_pay_approved_at: '2026-12-19T12:00:00Z', short_pay_amount: 50 }
     const calculation = calculateInvoice(approved, short)
-    expect(calculation).toMatchObject({ status: 'PAID', paid_milestone_pct: 0.2, pdf_title: 'Payment receipt' })
+    expect(calculation).toMatchObject({ status: 'PAID', paid_milestone_pct: 0.2, pdf_title: 'Payment Receipt' })
     const contract = { ...project, agreed_hours: 1, rate_per_hour: 100_000 }
     expect(calculateProject(contract, [{ invoice: approved, calculation }], short))
       .toMatchObject({ currency: 'AED', balance: 0, paid_milestone_pct: 0.2 })
@@ -121,7 +123,7 @@ test('invoice currency rules: project and services in the invoice currency, bank
   expect(validateInvoiceCurrency(dual, 'AED', ['AED'], 'INR')).toEqual([])
   expect(validateInvoiceCurrency(invoice, 'INR', [], 'AED')).toEqual(['This project is in INR. Bill it in INR.'])
   expect(validateInvoiceCurrency(invoice, null, ['INR'], 'AED')).toEqual(['Every service on this invoice must be in AED.'])
-  expect(validateInvoiceCurrency(invoice, null, [], 'INR')).toEqual(['Choose a pay-to bank in AED.'])
+  expect(validateInvoiceCurrency(invoice, null, [], 'INR')).toEqual(['Choose a pay-to account in AED.'])
   expect(validateInvoiceCurrency({ ...invoice, alt_currency: 'INR' }, null, [], 'AED'))
     .toEqual(['Enter the amount in the second currency.'])
   expect(validateInvoiceCurrency({ ...invoice, alt_currency: 'AED', alt_amount: 1 }, null, [], 'AED'))
@@ -166,11 +168,41 @@ test('invoice links check customers, existence and services already billed', () 
     .toEqual(['A selected service is already on another invoice.'])
 })
 
-test('one payment per invoice; a reversal frees the slot', () => {
-  const candidate = { ...basePayment, id: 'candidate' }
-  expect(validateInvoicePayment(candidate, [basePayment])).toEqual(['This invoice already has a payment.'])
-  const reversal = { ...basePayment, id: 'reversal', reverses_payment_id: basePayment.id }
-  expect(validateInvoicePayment(candidate, [basePayment, reversal])).toEqual([])
+test('an invoice takes payments until it is paid; a reversal opens it again', () => {
+  const pay = (id: string, amount: number, currency: Currency, earlier: CalculatedPayment[], target: Invoice): CalculatedPayment => {
+    const payment = { ...basePayment, id, code: id, invoice_id: target.id, amount, status: 'Received' as const, voided_at: null, reverses_payment_id: null }
+    return { ...payment, ...calculatePaymentSnapshot(payment, { invoice: target, bank_currency: currency, project, payments: earlier }) }
+  }
+  const target: Invoice = { ...invoice, currency: 'INR', billed_amount: 1_000_001, bonus_received: null, alt_currency: 'AED', alt_amount: 43_333 }
+  const first = pay('P1', 400_000, 'INR', [], target)
+  expect(calculateInvoice(target, [first])).toMatchObject({ status: 'PARTIALLY PAID', receivable: 600_001 })
+  expect(validateInvoicePayment(target, [first])).toEqual([])
+  // The rest arrives in the second currency: the exact remainder closes the invoice with nothing left over.
+  const rest = remainingIn(target, [first], 'AED')!
+  const second = pay('P2', rest, 'AED', [first], target)
+  expect(first.settled_invoice_ccy! + second.settled_invoice_ccy!).toBe(target.billed_amount)
+  for (const order of [[first, second], [second, first]]) {
+    expect(calculateInvoice(target, order)).toMatchObject({ status: 'PAID', receivable: 0, paid_currency: 'INR' })
+  }
+  expect(validateInvoicePayment(target, [first, second])).toEqual(['This invoice is already paid in full.'])
+  const voided = [{ ...first, voided_at: '2026-12-20' }, second,
+    { ...first, id: 'P3', amount: -first.amount, settled_invoice_ccy: -first.settled_invoice_ccy!, reverses_payment_id: 'P1' }]
+  expect(validateInvoicePayment(target, voided)).toEqual([])
+  expect(calculateInvoice(target, voided).status).toBe('PARTIALLY PAID')
+})
+
+test('splitting a payment credits the project exactly what one payment would', () => {
+  const target: Invoice = { ...invoice, currency: 'INR', billed_amount: 100_001, bonus_received: 5_000, alt_currency: null, alt_amount: null, reimbursement_amount: 33_333 }
+  const inr = { ...project, contract_currency: 'INR' as const }
+  const run = (amounts: number[]) => amounts.reduce<CalculatedPayment[]>((done, amount, index) => {
+    const payment = { ...basePayment, id: 'S' + index, code: 'S' + index, invoice_id: target.id, amount, status: 'Received' as const, voided_at: null, reverses_payment_id: null }
+    return [...done, { ...payment, ...calculatePaymentSnapshot(payment, { invoice: target, bank_currency: 'INR', project: inr, payments: done }) }]
+  }, [])
+  const credit = (payments: CalculatedPayment[]) => payments.reduce((sum, payment) => sum + payment.project_credit!, 0)
+  const whole = credit(run([105_001]))
+  expect(whole).toBe(71_668)
+  expect(credit(run([33_334, 33_333, 38_334]))).toBe(whole)
+  expect(credit(run([100_001, 5_000]))).toBe(whole)
 })
 
 const expenses: Expense[] = [
@@ -185,6 +217,14 @@ test('monthly reports keep each currency apart', () => {
   expect(inr[1]).toMatchObject({ income: 0, expenses: 0, savings_balance: 1_870_000, status: '–' })
   const aed = calculateMonthlyReport('2026-11', '2026-11', 'AED', 0, payments, expenses)
   expect(aed[0]).toMatchObject({ income: 100_000, expenses: 50_000, savings_balance: 50_000, status: 'On track' })
+})
+
+test('spending by category stays in one currency and adds up to all spending', () => {
+  const row = (month: string, personal: number, business: number, category_id?: string | null, currency: 'INR' | 'AED' = 'INR') => ({ month, currency, personal, business, category_id })
+  const names = [{ id: 'food', name: 'Food' }, { id: 'apps', name: 'Apps' }]
+  const spent = [row('2026-11', 100, 0, 'food'), row('2026-12', 0, 500, 'apps'), row('2026-12', 50, 0, 'food'), row('2026-12', 700, 0), row('2026-12', 0, 20, 'deleted'),
+    row('2026-12', 0, 900, 'apps', 'AED'), row('2026-10', 0, 40, 'apps')]
+  expect(spendingByCategory(spent, names, 'INR', '2026-11', '2026-12')).toEqual([{ name: 'Apps', amount: 500 }, { name: 'Food', amount: 150 }, { name: null, amount: 720 }])
 })
 
 test('the dashboard has one card per currency and never adds currencies together', () => {
@@ -204,4 +244,44 @@ test('the dashboard has one card per currency and never adds currencies together
   expect(dashboard.cards[0]).toMatchObject({ income_received: 2_570_000, expenses: 1_200_000, savings_balance: 1_870_000 })
   expect(dashboard.cards[1]).toMatchObject({ income_received: 0, pending_income: 30_000, left_to_collect: 400_000 })
   expect(dashboard.rows_to_review).toBe(1)
+})
+
+test('a project is fully invoiced only when its own fee is billed', () => {
+  const billed = (amount: number, extra: Partial<Invoice> = {}, service_subtotal: number | null = null) =>
+    ({ invoice: { ...invoice, billed_amount: amount, ...extra }, calculation: { service_subtotal } })
+  expect(isFullyInvoiced(project, 500_000, [billed(500_000)])).toBe(true)
+  expect(isFullyInvoiced(project, 500_000, [billed(200_000), billed(300_000)])).toBe(true)
+  expect(isFullyInvoiced(project, 500_000, [billed(499_999)])).toBe(true)
+  expect(isFullyInvoiced(project, 500_000, [billed(499_900)])).toBe(false)
+  // Reimbursed costs and services on the invoice do not use up the fee.
+  expect(isFullyInvoiced(project, 500_000, [billed(500_000, { reimbursement_amount: 50_000 })])).toBe(false)
+  expect(isFullyInvoiced(project, 500_000, [billed(500_000, { service_ids: ['SVC-1'] }, 80_000)])).toBe(false)
+  expect(isFullyInvoiced(project, 500_000, [billed(500_000, { project_id: 'PRJ-2' })])).toBe(false)
+  expect(isFullyInvoiced(project, null, [billed(500_000)])).toBe(false)
+})
+
+test('a hidden amount keeps its currency and gives away neither its size nor its sign', () => {
+  for (const amount of [0, 5, 99_999, 1_234_567_890, -250_000]) {
+    expect(hideMoney(amount, 'INR')).toBe('\u20B9\u2022\u2022\u2022\u2022')
+    expect(hideMoney(amount, 'AED')).toBe('\u20C3\u00A0\u2022\u2022\u2022\u2022')
+    expect(hideMoney(amount, 'USD')).toBe('US$\u2022\u2022\u2022\u2022')
+  }
+  for (const [received, balance] of [[0, 300_000], [180_000, 120_000], [300_000, 0]] as const) {
+    const { amount, rest } = receivedSoFar({ currency: 'AED', expected: 300_000, received, balance }, true)
+    expect(amount + rest).not.toMatch(/\d/)
+  }
+})
+
+test('a project states what it has been paid in one line', () => {
+  const say = (received: number, expected: number | null, balance: number | null, currency: 'INR' | 'AED' | null = 'INR') => {
+    const { amount, rest } = receivedSoFar({ currency, expected, received, balance })
+    return `${amount} ${rest}`.trim()
+  }
+  expect(say(20_000_000, 30_000_000, 10_000_000)).toBe('\u20B92,00,000 of 3,00,000 received')
+  expect(say(180_000, 300_000, 120_000, 'AED')).toBe('\u20C3\u00A01,800.00 of 3,000.00 received')
+  expect(say(0, 30_000_000, 30_000_000)).toBe('\u20B93,00,000 quoted')
+  expect(say(30_000_000, 30_000_000, 0)).toBe('\u20B93,00,000 received in full')
+  expect(say(500_000, null, null)).toBe('\u20B95,000 received')
+  expect(say(0, null, null)).toBe('No quote yet')
+  expect(say(0, null, null, null)).toBe('No quote yet')
 })

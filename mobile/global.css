@@ -92,32 +92,61 @@
    defaults or per-screen color mixes. 100–300 for tints, 500 for emphasis,
    700–900 for dark-on-light accent text. */
 @theme inline static {
-  --color-background-secondary: var(--color-silver-200);
-  --color-background-tertiary: var(--color-silver-300);
-  --color-surface-hover: var(--color-silver-100);
-  --color-default-hover: var(--color-silver-300);
-  --color-default-soft: var(--color-silver-100);
-  --color-default-soft-hover: var(--color-silver-200);
-  --color-accent-hover: var(--color-lime-600);
-  --color-accent-soft: var(--color-lime-100);
-  --color-accent-soft-hover: var(--color-lime-200);
-  --color-accent-soft-foreground: var(--color-ink-500);
+  --color-background-secondary: var(--background-secondary);
+  --color-background-tertiary: var(--background-tertiary);
+  --color-surface-hover: var(--surface-hover);
+  --color-default-hover: var(--default-hover);
+  --color-default-soft: var(--default-soft);
+  --color-default-soft-hover: var(--default-soft-hover);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-soft-hover: var(--accent-soft-hover);
+  --color-accent-soft-foreground: var(--accent-soft-foreground);
   --color-success-hover: var(--color-lime-600);
-  --color-success-soft: var(--color-lime-100);
-  --color-success-soft-hover: var(--color-lime-200);
-  --color-success-soft-foreground: var(--color-lime-900);
+  --color-success-soft: var(--success-soft);
+  --color-success-soft-hover: var(--success-soft-hover);
+  --color-success-soft-foreground: var(--success-soft-foreground);
   --color-warning-hover: var(--color-orange-400);
-  --color-warning-soft: var(--color-orange-100);
-  --color-warning-soft-hover: var(--color-orange-200);
-  --color-warning-soft-foreground: var(--color-orange-900);
-  --color-danger-soft-foreground: #9E2323;
-  --color-field-hover: var(--color-silver-100);
-  --color-field-border-hover: var(--color-ink-300);
-  --color-field-border-focus: var(--color-ink-500);
-  --color-separator-secondary: var(--color-silver-300);
-  --color-separator-tertiary: var(--color-silver-500);
-  --color-border-secondary: var(--color-ink-200);
-  --color-border-tertiary: var(--color-ink-300);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-soft-hover: var(--warning-soft-hover);
+  --color-warning-soft-foreground: var(--warning-soft-foreground);
+  --color-danger-soft-foreground: var(--danger-soft-foreground);
+  --color-field-hover: var(--field-hover);
+  --color-field-border-hover: var(--field-border-hover);
+  --color-field-border-focus: var(--field-border-focus);
+  --color-separator-secondary: var(--separator-secondary);
+  --color-separator-tertiary: var(--separator-tertiary);
+  --color-border-secondary: var(--border-secondary);
+  --color-border-tertiary: var(--border-tertiary);
+}
+/* The app's own roles, for colours that must change between light and dark. A numbered shade used
+   directly (bg-ink-500, bg-lime-500) looks the same in both, so keep those for the gunmetal and
+   violet account cards, the tab bar and full lime.
+   tint-*: a coloured card or circle, on-*: its text and icon, tint-muted: quieter text on a tint.
+   gain and spend: amounts on a plain card. mark-*, line-*: charts. */
+@theme inline static {
+  --color-tint-lime: var(--tint-lime);
+  --color-on-lime: var(--on-lime);
+  --color-tint-orange: var(--tint-orange);
+  --color-on-orange: var(--on-orange);
+  --color-tint-violet: var(--tint-violet);
+  --color-tint-violet-soft: var(--tint-violet-soft);
+  --color-tint-violet-strong: var(--tint-violet-strong);
+  --color-on-violet: var(--on-violet);
+  --color-tint-neutral: var(--tint-neutral);
+  --color-tint-neutral-strong: var(--tint-neutral-strong);
+  --color-tint-muted: var(--tint-muted);
+  --color-gain: var(--gain);
+  --color-spend: var(--spend);
+  --color-mark-edge: var(--mark-edge);
+  --color-mark-neutral: var(--mark-neutral);
+  --color-mark-rest: var(--mark-rest);
+  --color-line-lime: var(--line-lime);
+  --color-line-orange: var(--line-orange);
+  --color-line-violet: var(--line-violet);
+  --color-dot: var(--dot);
+  --color-selection: var(--selection);
+  --color-card-edge: var(--card-edge);
 }
 @layer theme {
   :root {
@@ -133,8 +162,8 @@
       --overlay: var(--color-snow-500);
       --overlay-foreground: var(--color-ink-500);
       --muted: var(--color-ink-300);
-      --accent: var(--color-lime-500);
-      --accent-foreground: var(--color-ink-500);
+      --accent: var(--color-ink-500);
+      --accent-foreground: var(--color-snow-500);
       --default: var(--color-silver-200);
       --default-foreground: var(--color-ink-500);
       --fill: var(--color-silver-200);
@@ -159,6 +188,152 @@
       --link: var(--color-ink-500);
       --surface-shadow: 0 0 0 1px rgba(36,56,55,0.06);
       --field-shadow: 0 0 #0000;
+      --card-edge: rgba(36,56,55,0.08);
+      --danger-soft-foreground: #9E2323;
+      --background-secondary: var(--color-silver-200);
+      --background-tertiary: var(--color-silver-300);
+      --surface-hover: var(--color-silver-100);
+      --default-hover: var(--color-silver-300);
+      --default-soft: var(--color-silver-100);
+      --default-soft-hover: var(--color-silver-200);
+      --accent-hover: var(--color-ink-400);
+      --accent-soft: var(--color-lime-100);
+      --accent-soft-hover: var(--color-lime-200);
+      --accent-soft-foreground: var(--color-ink-500);
+      --success-soft: var(--color-lime-100);
+      --success-soft-hover: var(--color-lime-200);
+      --success-soft-foreground: var(--color-lime-900);
+      --warning-soft: var(--color-orange-100);
+      --warning-soft-hover: var(--color-orange-200);
+      --warning-soft-foreground: var(--color-orange-900);
+      --field-hover: var(--color-silver-100);
+      --field-border-hover: var(--color-ink-300);
+      --field-border-focus: var(--color-ink-500);
+      --separator-secondary: var(--color-silver-300);
+      --separator-tertiary: var(--color-silver-500);
+      --border-secondary: var(--color-ink-200);
+      --border-tertiary: var(--color-ink-300);
+      --tint-lime: var(--color-lime-200);
+      --on-lime: var(--color-ink-500);
+      --tint-orange: var(--color-orange-200);
+      --on-orange: var(--color-ink-500);
+      --tint-violet: var(--color-violet-200);
+      --tint-violet-soft: var(--color-violet-100);
+      --tint-violet-strong: var(--color-violet-300);
+      --on-violet: var(--color-ink-500);
+      --tint-neutral: var(--color-silver-200);
+      --tint-neutral-strong: var(--color-silver-300);
+      --tint-muted: var(--color-ink-400);
+      --gain: var(--color-lime-900);
+      --spend: var(--color-orange-800);
+      --mark-edge: var(--color-ink-500);
+      --mark-neutral: var(--color-ink-500);
+      --mark-rest: var(--color-silver-500);
+      --line-lime: var(--color-lime-700);
+      --line-orange: var(--color-orange-600);
+      --line-violet: var(--color-violet-700);
+      --dot: var(--color-silver-500);
+      --selection: var(--color-lime-300);
+    }
+
+    /* Dark is built from the gunmetal scale, never plain black or grey: the screen is 900, a card 700,
+       a raised part 600. What is gunmetal on white in light (buttons, the selected part) turns silver. */
+    @variant dark {
+      --background: var(--color-ink-900);
+      --foreground: var(--color-silver-100);
+      --surface: var(--color-ink-700);
+      --surface-foreground: var(--color-silver-100);
+      --surface-secondary: var(--color-ink-600);
+      --surface-secondary-foreground: var(--color-silver-100);
+      --surface-tertiary: var(--color-ink-500);
+      --surface-tertiary-foreground: var(--color-silver-100);
+      --overlay: var(--color-ink-700);
+      --overlay-foreground: var(--color-silver-100);
+      --backdrop: rgba(0,0,0,0.6);
+      --muted: var(--color-silver-600);
+      --accent: var(--color-silver-100);
+      --accent-foreground: var(--color-ink-500);
+      --default: var(--color-ink-600);
+      --default-foreground: var(--color-silver-100);
+      --fill: var(--color-ink-600);
+      --fill-hover: var(--color-ink-500);
+      --field-background: var(--color-ink-800);
+      --field-foreground: var(--color-silver-100);
+      --field-placeholder: var(--color-silver-600);
+      --field-border: var(--color-ink-200);
+      --segment: var(--color-silver-100);
+      --segment-foreground: var(--color-ink-500);
+      --success: var(--color-lime-500);
+      --success-foreground: var(--color-ink-500);
+      --warning: var(--color-orange-500);
+      --warning-foreground: var(--color-ink-500);
+      --danger: #F0716A;
+      --danger-foreground: var(--color-ink-900);
+      --border: var(--color-ink-200);
+      --separator: var(--color-ink-400);
+      --focus: var(--color-silver-100);
+      --link: var(--color-silver-100);
+      --surface-shadow: 0 0 0 1px rgba(255,255,255,0.06);
+      --field-shadow: 0 0 #0000;
+      --card-edge: rgba(255,255,255,0.06);
+      --danger-soft-foreground: #FFB4AB;
+      --background-secondary: var(--color-ink-800);
+      --background-tertiary: var(--color-ink-700);
+      --surface-hover: var(--color-ink-600);
+      --default-hover: var(--color-ink-500);
+      --default-soft: var(--color-ink-600);
+      --default-soft-hover: var(--color-ink-500);
+      --accent-hover: var(--color-silver-300);
+      --accent-soft: var(--color-lime-900);
+      --accent-soft-hover: var(--color-lime-800);
+      --accent-soft-foreground: var(--color-lime-100);
+      --success-soft: var(--color-lime-900);
+      --success-soft-hover: var(--color-lime-800);
+      --success-soft-foreground: var(--color-lime-100);
+      --warning-soft: var(--color-orange-900);
+      --warning-soft-hover: var(--color-orange-800);
+      --warning-soft-foreground: var(--color-orange-200);
+      --field-hover: var(--color-ink-600);
+      --field-border-hover: var(--color-silver-600);
+      --field-border-focus: var(--color-silver-100);
+      --separator-secondary: var(--color-ink-500);
+      --separator-tertiary: var(--color-ink-300);
+      --border-secondary: var(--color-silver-700);
+      --border-tertiary: var(--color-silver-600);
+      --tint-lime: var(--color-lime-900);
+      --on-lime: var(--color-lime-100);
+      --tint-orange: var(--color-orange-900);
+      --on-orange: var(--color-orange-200);
+      --tint-violet: var(--color-violet-900);
+      --tint-violet-soft: var(--color-violet-900);
+      --tint-violet-strong: var(--color-violet-900);
+      --on-violet: var(--color-violet-100);
+      --tint-neutral: var(--color-ink-600);
+      --tint-neutral-strong: var(--color-ink-600);
+      --tint-muted: var(--color-silver-500);
+      --gain: var(--color-lime-300);
+      --spend: var(--color-orange-300);
+      --mark-edge: var(--color-ink-700);
+      --mark-neutral: var(--color-silver-300);
+      --mark-rest: var(--color-ink-300);
+      --line-lime: var(--color-lime-500);
+      --line-orange: var(--color-orange-500);
+      --line-violet: var(--color-violet-500);
+      --dot: var(--color-ink-300);
+      --selection: var(--color-lime-900);
     }
   }
+}
+
+/* HeroUI's small button is 40 high; every touch target here is at least 44. */
+@layer components {
+  .button__root--size-sm { height: 44px; }
+}
+
+/* One button rule: gunmetal (primary, from --accent; silver in dark) everywhere. Lime (secondary) only for
+   the + button, the key action on a money screen, and the main button on a gunmetal card. */
+@layer components {
+  .button__root--variant-secondary { background-color: var(--color-lime-500); }
+  .button__label--variant-secondary { color: var(--color-ink-500); }
+  .button__root--variant-outline { border-color: var(--color-foreground); }
 }

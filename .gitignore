@@ -6,3 +6,4 @@ node_modules/
 *.tsbuildinfo
 design-refs/spike/
 design-refs/phase3/
+release/
