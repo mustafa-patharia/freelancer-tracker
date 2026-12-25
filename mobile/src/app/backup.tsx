@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { Button } from 'heroui-native';
 import { Alert, Card } from '../components/surfaces';
-import { Alert as NativeAlert, ScrollView, Text } from 'react-native';
+import { ScrollView, Text } from 'react-native';
 import { makeBackup, restoreBackup, validateBackup, type Backup } from '../../../src/data/backup';
 import { useAppData } from '../lib/app-data';
 import { useForm } from '../lib/form';
 import { pickFile } from '../lib/pick-file';
 import { shareFile } from '../lib/share-file';
 import { authenticateDevice,useSecurity } from '../lib/security';
+import { showPopUp } from '../lib/pop-up';
 
 function readJson(text: string) {
   try { return JSON.parse(text); } catch { throw new Error('This file is not a Freelancer Tracker backup.'); }
@@ -38,7 +39,7 @@ export default function BackupScreen() {
       })}>Choose Backup</Button>
       {backup && <>
         <Text className="font-normal text-foreground">{Object.values(backup.tables).reduce((total,rows)=>total+rows.length,0)} records, saved {backup.createdAt.slice(0,10)}</Text>
-        <Button variant="danger" isDisabled={form.busy} onPress={()=>NativeAlert.alert('Replace All Data?','Current data in this app will be replaced. Keep a backup first.',[{text:'Cancel',style:'cancel'},{text:'Restore',style:'destructive',onPress:()=>void form.submit(async()=>{await authenticateDevice('Restore financial backup');await restoreBackup(db,backup);setBackup(null);setMessage('Backup restored.');security.reload();})}])}>Restore Backup</Button>
+        <Button variant="danger" isDisabled={form.busy} onPress={()=>showPopUp('Replace All Data?','Current data in this app will be replaced. Keep a backup first.',[{text:'Cancel',style:'cancel'},{text:'Restore',style: 'final',onPress:()=>void form.submit(async()=>{await authenticateDevice('Restore financial backup');await restoreBackup(db,backup);setBackup(null);setMessage('Backup restored.');security.reload();})}])}>Restore Backup</Button>
       </>}
     </Card.Body></Card>
     {!!form.error&&<Alert status="danger"><Alert.Indicator/><Alert.Content><Alert.Description>{form.error}</Alert.Description></Alert.Content></Alert>}

@@ -1,6 +1,7 @@
 import type { DbClient, DbExecutor, SqlRow, SqlValue } from '../db'
 import { MIGRATIONS } from '../migrations'
-import { DEFAULT_EXPENSE_CATEGORIES } from '../migrations/014_expense_categories'
+import { seedStart } from '../migrations/001_initial'
+import { DEFAULT_EXPENSE_CATEGORIES, seedExpenseCategories } from '../migrations/014_expense_categories'
 import { withoutPaymentGuards } from '../paymentGuards'
 import { legacyServiceSubtotal } from '../migrations/009_invoice_service_snapshot'
 import type { Invoice, Service, ServiceTimeLog } from '../../domain'
@@ -95,6 +96,19 @@ export async function restoreBackup(db: DbClient, input: unknown) {
       for (const row of rows) tx.execute(sql, cols.map(col => row[col]!))
     }
     if (tx.execute('PRAGMA foreign_key_check').rows.length) throw new Error('Backup has broken references.')
+    tx.execute('DELETE FROM sync_state')
+  }))
+}
+
+/** Empties the app back to a first start, keys and settings included. Nothing online is touched, because sync is forgotten and its queue emptied. */
+export async function resetData(db: DbClient) {
+  await db.transaction(tx => withoutPaymentGuards(tx, async () => {
+    // A reversal points at another payment, so links are checked once everything is gone.
+    tx.execute('PRAGMA defer_foreign_keys = ON')
+    for (const table of [...BACKUP_TABLES].reverse()) tx.execute(`DELETE FROM "${table}"`)
+    seedStart(tx)
+    seedExpenseCategories(tx)
+    tx.execute('DELETE FROM sync_queue')
     tx.execute('DELETE FROM sync_state')
   }))
 }

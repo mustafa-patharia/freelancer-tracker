@@ -3,7 +3,7 @@ import { Separator } from 'heroui-native';
 import { ListGroup } from '../components/surfaces';
 import { ScrollView, View } from 'react-native';
 import { getHomeCurrency } from '../../../src/data/repositories/settings';
-import { useAppData, useRefreshOnFocus } from '../lib/app-data';
+import { useAppData, useLiveData } from '../lib/app-data';
 import { useSecurity } from '../lib/security';
 import { APPEARANCE_KEY, readAppearance } from '../lib/theme';
 import { AIS } from '../../../src/data/assistant';
@@ -14,7 +14,7 @@ import { readConnection, useSyncStatus } from '../lib/sync';
 export default function SettingsScreen() {
   const { db, repos } = useAppData();
   const security = useSecurity();
-  useRefreshOnFocus();
+  useLiveData();
   const sync = useSyncStatus(), connection = readConnection(db);
   const saved = repos.settings.getAll();
   const entries = [
@@ -28,6 +28,7 @@ export default function SettingsScreen() {
     { path: '/ai-assistant', label: 'AI Assistant', detail: readAis(repos.settings).map(item => AIS[item.ai].name).join(', ') || 'Not connected' },
     { path: '/import-data', label: 'Import Spreadsheet', detail: 'Excel and CSV records' },
     { path: '/backup', label: 'Backup and Restore', detail: 'Export, or restore on a new phone' },
+    { path: '/reset', label: 'Reset All Data', detail: 'Delete everything and start again' },
   ] as const;
   return <ScrollView className="flex-1 bg-background" contentContainerClassName="px-5 pt-4 pb-8">
     <ListGroup>{entries.map((entry, index) => <View key={entry.path}>{index > 0 && <Separator className="mx-4"/>}<ListGroup.Item onPress={() => router.push(entry.path)} className="min-h-16">

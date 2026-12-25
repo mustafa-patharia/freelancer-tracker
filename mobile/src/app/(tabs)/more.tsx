@@ -10,7 +10,6 @@ const entries = [
   {path:'/ask',label:'Ask AI',icon:'chat',tone:'lime'},
   {path:'/customers',label:'Customers',icon:'customers',tone:'violet'},
   {path:'/banks',label:'Payment Methods',icon:'money',tone:'neutral'},
-  {path:'/expenses',label:'Expenses',icon:'expense',tone:'orange'},
   {path:'/bills',label:'Vendor Bills',icon:'invoice',tone:'orange'},
   {path:'/reports',label:'Reports',icon:'invoice',tone:'neutral'},
   {path:'/settings',label:'Settings',icon:'lock',tone:'neutral'},

@@ -67,7 +67,11 @@ The same columns and rules as `categories`, for expenses. Starts with Software, 
 
 Cash is an account like a bank. It has its own balance and currency, takes payments, pays expenses and bills, and moves money to and from any other account through a transfer. It only needs a name (`bank_name`; `holder` repeats it) and never stores bank details. An account stays bank or cash once created. The app calls the list **Payment Methods** everywhere; New Account inside it switches between Bank Account and Cash.
 
-Each account has three switches, all on at first: **Use for Expenses** (offered for expenses and bills), **Receive Invoice Payments** (offered on invoices and client payments) and **Show on Dashboard** (a card on Home). Switching one off only hides the account from new choices; saved records keep theirs. Transfers always offer every account. The Transfers list opens from a row under the accounts on Payment Methods, shown once there are two accounts or a saved transfer; it is not on the More list.
+No new record takes an account below zero. This covers transfers, expenses, bill payments, and giving an old monthly expense an account; adding and editing work the same. When the account is short, a Cover section shows by itself under the amount, with no pop-up first, and goes away when the account has enough. The person picks another account there. On saving, the missing amount moves into the first account as its own transfer, then the record is saved, so the account ends at exactly zero. Saving without picking an account shows an error. Both are saved together or not at all. An account in another currency also asks for the amount that left it. If no single account can cover it, nothing is saved. An edit that takes nothing more out of an account is never stopped, even if the account is already below zero. For transfers, the form shows what is available, and an account already at zero can't send anything.
+
+When a record leaves an account on the dashboard at exactly zero, a pop-up offers to hide it from the dashboard. Removing a transfer that would take the receiving account below zero says so before it is removed. Import rows are not blocked, because they can be in any order; accounts that end below zero are named instead.
+
+Each account has three switches, all on at first: **Use for Expenses** (offered for expenses and bills), **Receive Invoice Payments** (offered on invoices and client payments) and **Show on Dashboard** (a card on Home). Switching one off only hides the account from new choices; saved records keep theirs. Transfers always offer every account. The Transfers list opens from a row under the accounts on Payment Methods, shown once there are two accounts or a saved transfer; it is not on the More list. On a saved account the switches are on its details and save as they are tapped; the form shows them only for a new account.
 
 ### `projects`
 
@@ -211,7 +215,7 @@ Every field is optional and "Skip setup" is on each step before the last. Detail
 
 ## Invoice Preview
 
-The eye icon on Invoice Details opens the invoice inside the app, drawn in the app's own style, with Share PDF below it. The preview and the PDF read the same content from `invoiceDocument` in `src/pdf/invoice.ts`, so they always say the same thing. With more than one payment, or while partly paid, both list each payment with its date and method (bank name or Cash).
+The Preview button on Invoice Details opens the invoice inside the app, drawn in the app's own style, with Share PDF below it. Share PDF is also in the ⋮ menu on Invoice Details, for sending without a look first. The preview and the PDF read the same content from `invoiceDocument` in `src/pdf/invoice.ts`, so they always say the same thing. With more than one payment, or while partly paid, both list each payment with its date and method (bank name or Cash).
 
 ## Payment Receipts
 
@@ -227,7 +231,7 @@ A payment can have one optional receipt: a PDF or image up to 10 MB. It can be a
 ## Hidden Amounts
 
 - Amounts are covered (`₹••••`) every time the app opens and every time it comes back from the background. The cover has one length, so it does not hint at the size, and it drops the minus sign.
-- The eye beside the title on Home, Work and Money shows or hides every amount at once. Other screens with amounts carry the same eye while amounts are hidden.
+- The eye beside the title on Home, Work and Money shows or hides every amount at once. The eye means only this, never preview. Every other screen with amounts carries the same eye all the time, so amounts can be hidden again. Ask AI shows it only while they are hidden.
 - Security has a "Hide Amounts on Open" switch, on by default.
 - Forms and the invoice (preview, PDF and share) always show their amounts. A screen that only shows money takes `formatMoney` from `useMoney()` in `mobile/src/lib/privacy.ts`.
 
@@ -283,8 +287,9 @@ File name: `INV-0001_<Customer>.pdf`. Use the app palette and fonts, printed on 
 
 ## Excel Import and Backup
 
-- **Import from Excel** (Settings): pick the `.xlsx` and parse it with SheetJS (`xlsx`, pure JS). Read cached values only, input columns only: Customers, Payment Methods, Projects, Services, Service Time Logs, Invoices, Payments, Transfers, Expenses by Date, Expenses (monthly totals), Settings (business profile, first month, default currency). Transfers and dated expenses have no code, so a row counts as already imported when its date, accounts and amount (and an expense's description) match one in the app. An invoice can have several payment rows; one that already had a payment in the app is left alone. A transfer between currencies gives both amounts, and the rate comes from them. Recompute every derived value with `src/domain`. Show a preview with counts per table and the rows that will be skipped and why, then import in one transaction. The screen shows one step at a time: the template and file buttons hide during review, which offers Choose Another File. A finished import has its own screen, never the review again: a kangaroo with its baby safe in the pouch, drawn only for this screen, how many records were added, any rows to check, a tile per sheet that opens its records, then Go to Home and Import Another File. Tapping a sheet in the review opens the records found in it, and marks the rows that already exist or have a problem. Imported Received payments become locked like any other.
+- **Import from Excel** (Settings): pick the `.xlsx` and parse it with SheetJS (`xlsx`, pure JS). Read cached values only, input columns only: Customers, Payment Methods, Projects, Services, Service Time Logs, Invoices, Payments, Transfers, Expenses by Date, Expenses (monthly totals), Settings (business profile, first month, default currency). Transfers and dated expenses have no code, so a row counts as already imported when its date, accounts and amount (and an expense's description) match one in the app. An invoice can have several payment rows; one that already had a payment in the app is left alone. A transfer between currencies gives both amounts, and the rate comes from them. Recompute every derived value with `src/domain`. Show a preview with counts per table and the rows that will be skipped and why, then import in one transaction. The screen shows one step at a time: the template and file buttons hide during review, which offers Choose Another File. A finished import has its own screen, never the review again: a kangaroo with its baby safe in the pouch, drawn only for this screen, how many records were added, any rows to check, a tile per sheet that opens its records, then Go to Home and Import Another File. Tapping a sheet in the review opens the records found in it, and marks the rows that already exist or have a problem. An account already in the app with no opening balance gets the one in the file; one the person typed is never replaced. The review and the result name each account filled in this way, and any that ends below zero. Imported Received payments become locked like any other.
 - **Backup**: "Export backup" writes all tables to one JSON file and opens the share sheet. "Restore backup" replaces all data after a biometric check and a typed confirmation. Android Auto Backup is off, so the unencrypted database is not copied to a Google account. The exchange rate API key is left out of backups.
+- **Reset All Data** (Settings, last row): deletes every record, setting and key on this phone, then opens first-time setup. It offers a backup first, and asks for a confirmation and the device's own unlock. It turns Online Sync off before deleting, so the online copy is not changed and comes back only if the person connects again. A new table must be added to `BACKUP_TABLES`, or a reset would miss it.
 - **No personal data in the repo.** No seed file with real customers, banks or tax IDs. Test fixtures use made-up names.
 
 ## Information Architecture
@@ -295,10 +300,10 @@ Floating dark pill tab bar, 4 tabs, plus one lime **+** button. The area behind 
 |---|---|
 | Home | Balance hero card, quick actions, this month vs last, attention list, savings streak |
 | Work | Projects (filter chips by counts-as and status), Services, time logs |
-| Money | Invoices (chips: Unpaid, Partially paid, Paid), Payments history |
-| More | Ask AI, Customers, Payment Methods (Transfers inside), Expenses, Vendor Bills, Reports, Settings |
+| Money | Invoices (chips: Unpaid, Partially paid, Paid), Payments history, Expenses (chips: Freelance, Project, Personal; old monthly totals in their own list below) |
+| More | Ask AI, Customers, Payment Methods (Transfers inside), Vendor Bills, Reports, Settings |
 
-**Settings** is a list of rows only: Business Details, Tracking Preferences, Lists (Project Categories, Expense Categories), Exchange Rates, Appearance, Security, Online Sync, AI Assistant, Import Spreadsheet, Backup and Restore. Each row shows its current value and opens its own screen, where the fields and the Save button are. Never put a field directly on the Settings page. Rows in a sub-list like this have no icons; only the main More list does. A screen that asks for a key shows the site's address as a link to tap (`SiteLink`), beside short steps for getting the key.
+**Settings** is a list of rows only: Business Details, Tracking Preferences, Lists (Project Categories, Expense Categories), Exchange Rates, Appearance, Security, Online Sync, AI Assistant, Import Spreadsheet, Backup and Restore, Reset All Data. Each row shows its current value and opens its own screen, where the fields and the Save button are. Never put a field directly on the Settings page. Rows in a sub-list like this have no icons; only the main More list does. A screen that asks for a key shows the site's address as a link to tap (`SiteLink`), beside short steps for getting the key.
 
 The **+** button opens a sheet with: Record payment, New invoice, Log hours, Add expense, New project. Record payment always starts from an invoice, matching the spreadsheet flow.
 
@@ -355,27 +360,29 @@ Portrait only. Landscape is locked off for every screen, the lock screen and the
 - Fields are 56 dp tall. Chips are 44 dp; buttons and icon buttons are 48 dp.
 - Touch targets at least 44 × 44 dp.
 - Title Case for every name: screen titles, menu items, headings, buttons, field labels, options and statuses. Sentence case only for real sentences: descriptions, hints, errors and messages.
-- Edit and Share for a whole record are small icons in the top right corner of its screen (`HeaderActions`), never full-width buttons. Share Invoice PDF is the exception: it is the main action on that screen, so it stays the lime button.
+- Edit and Share for a whole record are small icons in the top right corner of its screen (`HeaderActions`), never full-width buttons. Invoices are the exception: Preview is the lime button on Invoice Details, and Share PDF is the lime button on the preview.
 - `Card.Footer` has no spacing of its own. Unless the card sets a `gap`, give the footer `pt-3`, or `pt-4` on the large coloured cards, so a button never sits against the text above it.
+- The records are on the phone, so there is no pull to refresh. The database announces every saved change (`mobile/src/lib/live.ts`) and open screens read again by themselves; a screen that shows records uses `useLiveData`, a tab uses `useBackgroundVersion`. Home, Work and Money read once per change, never while typing, filtering or swiping.
 - Text boxes have the same border as dropdowns and date boxes, with a gunmetal cursor and focus border. Lime on white is too faint for either. Import inputs from `mobile/src/components/inputs.tsx`. A screen with a text box scrolls with `FormScroll`, so the keyboard never covers the box being typed in.
 
 ### Components
 
-Use HeroUI Native components. Shared compositions in `mobile/src/components`: `MoneyField`, `DateField`, `ContactFields`, `ReceiptField`, `EmptyState` and the Home insight cards.
+Use HeroUI Native components. Shared compositions in `mobile/src/components`: `MoneyField`, `DateField`, `Dropdown`, `ContactFields`, `ReceiptField`, `EmptyState` and the Home insight cards.
 
 Buttons follow one rule on every screen:
 
 - **Gunmetal**: the main button. This is the default `Button`.
-- **Lime** (`LimeButton`): only the + button, the one action that matters on a money screen (save or share an invoice, save a payment, expense or transfer, pay a bill) and the main button on a gunmetal card. It stands out because the buttons around it are gunmetal or outline.
+- **Lime** (`LimeButton`): only the + button, the one action that matters on a money screen (save, preview or share an invoice, save a payment, expense or transfer, pay a bill) and the main button on a gunmetal card. It stands out because the buttons around it are gunmetal or outline.
 - **Outline or ghost**: everything secondary.
-- **Soft red**: delete, remove and reverse. Solid red is only for restoring a backup, which replaces everything.
+- **Soft red**: delete, remove and reverse. Solid red is only for restoring a backup and resetting the app, which replace or delete everything.
 
 ### Where Actions Go
 
 - **Light and dark**: the app follows the phone unless Settings, Appearance says otherwise. Dark is built from the gunmetal scale (screen 900, card 700, raised part 600), never plain black or grey. Use the role tokens in `global.css` (`tint-*`, `on-*`, `gain`, `spend`, `mark-*`) for anything that must change between the two; use a numbered shade only where both look the same, such as the gunmetal and violet account cards, the tab bar and full lime. Gunmetal buttons and selected parts turn silver in dark. The animals keep their shapes, with gunmetal drawn two shades lighter (`onDarkArt`). Invoice PDFs are always light.
 - **Home widgets** have no buttons and no arrows. Tapping anywhere on a widget opens its screen (`CardButton`), one screen per widget; a widget with nowhere to go is a plain card. Account cards follow the same rule: transfers start from Account Details or the Transfers screen, never from Home.
-- **Records** show their main action as a button. Edit, Share and Preview are header icons, and rare or destructive actions such as Delete and Reverse Receipt sit behind the ⋮ button (`MoreMenu`).
-- **List screens** (Customers, Payment Methods, Expenses, Vendor Bills, Transfers, Project and Expense Categories, Services, Invoices) add a record with the round + button in the bottom right corner, exactly where the tabs have theirs, so it is always in reach of the thumb. Never put an Add button at the top. Use `ListScreen` with `add`. An empty list shows no +, because its empty card already has the button.
+- **Records** show their main action as a button. Edit and Share are header icons, and rare or destructive actions such as Delete and Reverse Receipt sit behind the ⋮ button (`MoreMenu`).
+- **List screens** (Customers, Payment Methods, Vendor Bills, Transfers, Project and Expense Categories, Services, Invoices) add a record with the round + button in the bottom right corner, exactly where the tabs have theirs, so it is always in reach of the thumb. Never put an Add button at the top. Use `ListScreen` with `add`. An empty list shows no +, because its empty card already has the button.
+- **Invoice Details** names its project in a row under the amount; tapping the row opens the project. An invoice for services only has no such row.
 - **Lists inside a record** carry their own small create button beside their heading, such as Create Invoice beside Invoices.
 
 ### Starting Height
@@ -383,6 +390,19 @@ Buttons follow one rule on every screen:
 The window behind the app takes the theme's background colour (`paintWindow`), so the status bar, the navigation bar and the blur never show white in dark mode.
 
 Every screen starts at the same height as the tabs: 20 dp below the status bar, one 51 dp title line, then 16 dp to the first card. Screens outside the tabs get this from `ScreenHeader`, which replaces the system header, and their content uses `px-5 pt-4`.
+
+### Dropdowns
+
+Every dropdown opens attached to its own field and as wide as the field, never as a pop-up in the middle of the screen. Use `Dropdown`. The list opens below, or above when the field is low on the screen, so it never covers the field. It grows out of the field and the chevron turns. An open keyboard closes first, because the form moves when it goes. The country code list has a search box and leaves room for the keyboard.
+
+A list of currencies offers only those with an account, plus the one already on the record (`currencyOptions`). A new record starts in the default currency, or in the first account's when no account has it. Business setup and a new account offer every currency, and so does everything else until the first account is added.
+
+### Pop-Ups and Dates
+
+The app never shows Android's own pop-ups or date picker. Both use one panel (`Panel`) that slides up from the bottom, the same as Filters.
+
+- **Pop-ups**: call `showPopUp`. Buttons are full width and stacked, with Cancel last. Remove and delete are soft red; solid red is only for restore, reset and replace all.
+- **Dates**: use `DateField`. One tap on a day picks it and closes the calendar. Tapping the month's name shows the twelve months. The chosen day is gunmetal and today is lime.
 
 ### Reordering
 
@@ -518,8 +538,15 @@ installation that was not completed.
   service time logs and price changes cannot change project-credit allocation.
   Existing legacy invoices use the reconstructed service subtotal if available;
   immutable receipt credits are not rewritten.
-- Home bank cards respect per-account visibility. The financial overview and
-  reports include all accounts, with cash, receivables, payables and credits in
+- Reports are for one account, or for all accounts in one currency together
+  (`accountReport`). The picker lists every account, then only the currencies that
+  have an account; currencies are never added to each other. The lines add up from
+  the opening balance to the current balance, and each month ends with its closing
+  balance. Together, a transfer between two of the accounts is left out. Unpaid
+  invoices count toward the account they ask to be paid into, outside the balance.
+  Vendor bills have no account until paid, so what is owed stays on Home.
+- Home bank cards respect per-account visibility. The financial overview on Home
+  includes all accounts, with cash, receivables, payables and credits in
   their native currencies. Project contract balances include any open invoices
   and must not be added to accounts receivable. Transfers affect account cash
   movement but are not client income or expenses.

@@ -2,12 +2,12 @@ import { router } from 'expo-router';
 import { Separator } from 'heroui-native';
 import { ScrollView, View } from 'react-native';
 import { ListGroup } from '../components/surfaces';
-import { useAppData, useRefreshOnFocus } from '../lib/app-data';
+import { useAppData, useLiveData } from '../lib/app-data';
 
 /** The lists people can change. They only sort records: anything a total or the workflow depends on stays fixed. */
 export default function ListsScreen() {
   const { repos } = useAppData();
-  useRefreshOnFocus();
+  useLiveData();
   const lists = [
     { path: '/categories', label: 'Project Categories', count: repos.categories.list().length },
     { path: '/expense-categories', label: 'Expense Categories', count: repos.expenseCategories.list().length },

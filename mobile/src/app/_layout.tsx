@@ -13,6 +13,7 @@ import { DataContext, type AppData } from '../lib/app-data';
 import { initializeDatabase } from '../lib/database';
 import { SvgXml } from 'react-native-svg';
 import { mark } from '../lib/art';
+import { PopUps } from '../components/PopUps';
 import { ScreenHeader } from '../components/ScreenHeader';
 import { clearOldShares } from '../lib/share-file';
 import { useAutoSync } from '../lib/sync';
@@ -96,7 +97,6 @@ export default function RootLayout() {
               <Stack.Screen name="bank-detail" options={{ title: 'Account Details' }} />
               <Stack.Screen name="transfer" options={{ title: 'Transfer Funds' }} />
               <Stack.Screen name="transfers" options={{ title: 'Transfers' }} />
-              <Stack.Screen name="expenses" options={{ title: 'Expenses' }} />
               <Stack.Screen name="expense" options={{ title: 'Expense' }} />
               <Stack.Screen name="settings" options={{ title: 'Settings' }} />
               <Stack.Screen name="preferences" options={{ title: 'Tracking Preferences' }} />
@@ -110,6 +110,7 @@ export default function RootLayout() {
               <Stack.Screen name="import-data" options={{title:"Import Spreadsheet"}}/>
               <Stack.Screen name="import-records" options={{title:"Records"}}/>
               <Stack.Screen name="backup" options={{ title: 'Backup and Restore' }} />
+              <Stack.Screen name="reset" options={{ title: 'Reset All Data' }} />
               <Stack.Screen name="legacy-expense" options={{ title: 'Historical Expense' }} />
               <Stack.Screen name="customers" options={{ title: 'Customers' }} />
               <Stack.Screen name="customer" options={{ title: 'Customer' }} />
@@ -130,6 +131,7 @@ export default function RootLayout() {
               <Stack.Screen name="payment" options={{ title: 'Payment' }} />
               <Stack.Screen name="business" options={{ title: 'Business Details' }} />
             </Stack>}
+            <PopUps/>
             <Modal visible={locked} animationType="none" onRequestClose={()=>{}} statusBarTranslucent={false}>
               <View className="flex-1 bg-background items-center justify-center gap-5 p-8" accessibilityViewIsModal>
                 <SvgXml xml={mark.xml} width={112} height={112}/>

@@ -241,7 +241,11 @@ export function applyMigration001(tx: DbExecutor): void {
   for (const statement of MIGRATION_001_STATEMENTS) {
     tx.execute(statement)
   }
+  seedStart(tx)
+}
 
+/** What a new app starts with. Resetting the app puts it back. */
+export function seedStart(tx: DbExecutor): void {
   const now = nowIsoUtc()
   tx.execute(
     `INSERT OR IGNORE INTO settings (key, value, created_at, updated_at, deleted_at)

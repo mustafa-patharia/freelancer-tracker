@@ -1,18 +1,21 @@
+import { CoverGap, useCover } from '../components/CoverGap';
+import { Dropdown } from '../components/Dropdown';
 import { FormScroll } from '../components/FormScroll';
 import { Input } from '../components/inputs';
 import { LimeButton } from '../components/LimeButton';
 import MoneyField from '../components/MoneyField';
 import DateField from '../components/DateField';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { Button, Checkbox, ControlField, Label, Popover, Select, TextField, useThemeColor } from 'heroui-native';
+import { Button, Checkbox, ControlField, Label, Popover, TextField, useThemeColor } from 'heroui-native';
 import { Alert, Card } from '../components/surfaces';
-import { Alert as NativeAlert, Pressable, ScrollView, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 import { accountName, accountsFor } from '../lib/accounts';
 import { useAppData } from '../lib/app-data';
 import { icons } from '../lib/icons';
-import { amountMinor, selectedOption, today, useForm } from '../lib/form';
+import { amountMinor, amountSoFar, today, useForm } from '../lib/form';
 import type { CreateExpenseItemInput } from '../../../src/data/types';
+import { showPopUp } from '../lib/pop-up';
 
 const kinds = [{value:'freelance', label:'Freelance Operating Expense'}, {value:'project', label:'Project Expense'}, {value:'personal', label:'Personal Expense'}];
 export default function ExpenseScreen() {
@@ -31,6 +34,8 @@ export default function ExpenseScreen() {
   const { values, change, busy, submit } = form;
   const bank = banks.find(item => item.id === values.bank);
   const project = projects.find(item => item.id === values.project);
+  // What this expense already takes from the same account is in its balance, so only the rest is new.
+  const cover = useCover({ bank, out: amountSoFar(values.amount) - (existing && existing.bank_account_id === bank?.id ? existing.amount : 0), date: values.date, notes: `Covers an expense: ${values.description.trim()}` });
   const isProject = values.kind === 'project';
   const cross = isProject && !!bank && !!project?.contract_currency && bank.currency !== project.contract_currency;
   const selectors = [
@@ -44,15 +49,8 @@ export default function ExpenseScreen() {
     {locked && <Alert status="warning"><Alert.Indicator /><Alert.Content><Alert.Description>This expense is linked to an invoice and cannot be edited.</Alert.Description></Alert.Content></Alert>}
     <Card><Card.Body className="gap-4">
       <TextField isRequired><Label>Description</Label><Input value={values.description} onChangeText={value => change('description',value)} editable={!locked}/></TextField>
-      <DateField label="Expense Date" value={values.date} onChange={v=>change('date',v)} disabled={locked} maximumDate={new Date()}/>
-      {selectors.map(({key,label,options}) => <View className="gap-2" key={key}>
-        <Label>{label}</Label><Select isDisabled={locked || busy} value={selectedOption(options,values[key as keyof typeof values])} onValueChange={option => {
-          if (!Array.isArray(option) && option) change(key as keyof typeof values,option.value as never);
-        }} presentation="dialog">
-          <Select.Trigger><Select.Value placeholder={label}/><Select.TriggerIndicator /></Select.Trigger>
-          <Select.Portal><Select.Overlay /><Select.Content presentation="dialog"><Select.ListLabel>{label}</Select.ListLabel><ScrollView style={{maxHeight:320}}>{options.map(option => <Select.Item key={option.value} {...option}/>)}</ScrollView></Select.Content></Select.Portal>
-        </Select>
-      </View>)}
+      <DateField label="Expense Date" value={values.date} onChange={v=>change('date',v)} disabled={locked} past/>
+      {selectors.map(({key,label,options}) => <Dropdown key={key} label={label} options={options} value={values[key as keyof typeof values]} disabled={locked || busy} onChange={value => change(key as keyof typeof values, value as never)}/>)}
       {isProject && <View className="flex-row items-center">
         <ControlField className="flex-1 min-h-11 flex-row items-center gap-3" isDisabled={locked || busy} isSelected={values.treatment === 'included'} onSelectedChange={on => change('treatment', on ? 'included' : 'excluded')}>
           <ControlField.Indicator><Checkbox variant="secondary"/></ControlField.Indicator>
@@ -70,14 +68,14 @@ export default function ExpenseScreen() {
       <MoneyField label="Amount" currency={bank?.currency} value={values.amount} onChange={v=>change('amount',v)} required disabled={locked}/>
       {cross && <MoneyField label="Equivalent Project Amount" currency={project?.contract_currency} value={values.projectAmount} onChange={v=>change('projectAmount',v)} disabled={locked} required/>}
     </Card.Body></Card>
+    <CoverGap cover={cover} form={form}/>
     {banks.length === 0 && <Button variant="outline" onPress={() => router.push(accounts.length ? '/banks' : '/bank')}>{accounts.length ? 'Turn On an Account for Expenses' : 'Add an Account'}</Button>}
     {!!form.error && <Alert status="danger"><Alert.Indicator /><Alert.Content><Alert.Description>{form.error}</Alert.Description></Alert.Content></Alert>}
-    {!locked && <LimeButton isDisabled={busy || !bank || !values.description || (isProject && !project)} onPress={() => void submit(() => {
+    {!locked && <LimeButton isDisabled={busy || !bank || !values.description || (isProject && !project)} onPress={() => void submit(async () => {
       if (id && !existing) throw new Error('Expense not found.');
       const input: CreateExpenseItemInput = { expense_date: values.date, description: values.description, bank_account_id: values.bank, amount: amountMinor(values.amount), kind: values.kind as CreateExpenseItemInput['kind'], project_id: isProject ? values.project : null, cost_treatment: isProject ? values.treatment as 'included' | 'excluded' : null, project_amount: cross ? amountMinor(values.projectAmount) : null, category_id: values.category || null };
-      if (existing) repos.expenseItems.update(existing.id,input); else repos.expenseItems.create(input);
-      router.back();
+      await cover.save(inside => existing ? inside.expenseItems.update(existing.id,input) : inside.expenseItems.create(input), () => router.back());
     })}>Save Expense</LimeButton>}
-    {existing && !locked && <Button variant="danger-soft" isDisabled={busy} onPress={() => NativeAlert.alert('Remove Expense?', 'This will adjust the account and project totals.', [{text:'Cancel',style:'cancel'},{text:'Remove',style:'destructive',onPress:() => void submit(() => {repos.expenseItems.softDelete(existing.id);router.back();})}])}>Remove Expense</Button>}
+    {existing && !locked && <Button variant="danger-soft" isDisabled={busy} onPress={() => showPopUp('Remove Expense?', 'This will adjust the account and project totals.', [{text:'Cancel',style:'cancel'},{text:'Remove',style:'destructive',onPress:() => void submit(() => {repos.expenseItems.softDelete(existing.id);router.back();})}])}>Remove Expense</Button>}
   </FormScroll>;
 }

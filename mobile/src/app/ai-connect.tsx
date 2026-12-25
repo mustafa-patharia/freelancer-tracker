@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Button, Label, SearchField, Separator, TextField } from 'heroui-native';
 import { Alert, Card, ListGroup } from '../components/surfaces';
-import { Alert as NativeAlert, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { AI_IDS, AIS, listModels, type AiId, type Model } from '../../../src/data/assistant';
 import { FormScroll } from '../components/FormScroll';
 import { Input, SearchInput } from '../components/inputs';
@@ -10,6 +10,7 @@ import { SiteLink } from '../components/SiteLink';
 import { useAppData } from '../lib/app-data';
 import { forgetAi, readAis, request, saveAi } from '../lib/assistant';
 import { useForm } from '../lib/form';
+import { showPopUp } from '../lib/pop-up';
 
 /** The suggested model and the newest ones are what most people want. The rest wait behind Show All. */
 const FEW = 5;
@@ -24,7 +25,7 @@ export default function AiConnectScreen() {
 
   const load = () => void form.submit(async () => { setModels(await listModels(request, ai, key)); setSearch(''); setAll(false); });
   const choose = (model: Model) => { saveAi(repos.settings, ai, key, model); router.dismissTo('/ask'); };
-  const disconnect = () => NativeAlert.alert(`Disconnect ${name}?`, 'Its key is removed from this phone.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Disconnect', style: 'destructive', onPress: () => { forgetAi(repos.settings, ai); router.back(); } }]);
+  const disconnect = () => showPopUp(`Disconnect ${name}?`, 'Its key is removed from this phone.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Disconnect', style: 'destructive', onPress: () => { forgetAi(repos.settings, ai); router.back(); } }]);
   const found = models?.filter(model => model.name.toLowerCase().includes(search.trim().toLowerCase())) ?? [], shown = all ? found : found.slice(0, FEW);
   const problem = !!form.error && <Alert status="danger"><Alert.Content><Alert.Description>{form.error}</Alert.Description></Alert.Content></Alert>;
 

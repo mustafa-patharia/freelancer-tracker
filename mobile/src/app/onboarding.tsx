@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { router, type Href } from 'expo-router';
-import { Button, Label, Select } from 'heroui-native';
+import { Button } from 'heroui-native';
+import { Dropdown } from '../components/Dropdown';
 import { Alert, Card } from '../components/surfaces';
 import { BackHandler, ScrollView, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -11,7 +12,7 @@ import { getHomeCurrency, HOME_CURRENCY_KEY } from '../../../src/data/repositori
 import { FormScroll } from '../components/FormScroll';
 import BusinessFields, { businessValues } from '../components/BusinessFields';
 import { useAppData } from '../lib/app-data';
-import { selectedOption, trimmedOrNull, useForm } from '../lib/form';
+import { trimmedOrNull, useForm } from '../lib/form';
 import { onboardingArt } from '../lib/art';
 import { finishOnboarding } from '../lib/onboarding';
 
@@ -90,9 +91,7 @@ export default function Onboarding() {
       <Heading {...STEPS[step]}/>
       {step === 0 && <Card><Card.Body className="gap-4"><BusinessFields keys={['name', 'professional_title', 'billing_email', 'phone', 'website']} values={business} onChange={form.change}/></Card.Body></Card>}
       {step === 1 && <Card><Card.Body className="gap-4">
-        <View className="gap-2"><Label>Default Currency</Label><Select value={selectedOption(currencies, business.currency)} onValueChange={option => { if (option && !Array.isArray(option)) form.change('currency', option.value); }} presentation="dialog">
-          <Select.Trigger><Select.Value placeholder="Select Currency"/><Select.TriggerIndicator/></Select.Trigger><Select.Portal><Select.Overlay/><Select.Content presentation="dialog"><Select.ListLabel>Default Currency</Select.ListLabel>{currencies.map(option => <Select.Item key={option.value} {...option}/>)}</Select.Content></Select.Portal>
-        </Select></View>
+        <Dropdown label="Default Currency" options={currencies} value={business.currency} onChange={value => form.change('currency', value)}/>
         <BusinessFields keys={['billing_address', 'tax_id_label', 'tax_id', 'upi_id']} values={business} onChange={form.change}/>
       </Card.Body></Card>}
       {!!form.error && <Alert status="danger"><Alert.Content><Alert.Description>{form.error}</Alert.Description></Alert.Content></Alert>}

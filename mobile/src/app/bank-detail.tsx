@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { AccountUses } from '../components/AccountUses';
 import { FormScroll } from '../components/FormScroll';
 import { HeaderActions } from '../components/HeaderActions';
 import { LimeButton } from '../components/LimeButton';
@@ -6,22 +7,23 @@ import MoneyField from '../components/MoneyField';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Button, Separator } from 'heroui-native';
 import { Alert, Card, ListGroup } from '../components/surfaces';
-import { Alert as NativeAlert, Share, Text, View } from 'react-native';
+import { Share, Text, View } from 'react-native';
 import { bankLedger } from '../../../src/domain';
 import { formatBankDetails } from '../../../src/domain/bankDetails';
 import { readBankActivity } from '../../../src/data/repositories/bankActivity';
 import { listCashExpenses } from '../../../src/data/repositories/cashExpenses';
 import { getLegacyOpeningBalance } from '../../../src/data/repositories/settings';
 import { accountLook, accountName } from '../lib/accounts';
-import { useAppData, useRefreshOnFocus } from '../lib/app-data';
+import { useAppData, useLiveData } from '../lib/app-data';
 import { amountMinor, useForm } from '../lib/form';
 import { useMoney } from '../lib/privacy';
+import { showPopUp } from '../lib/pop-up';
 
 export default function BankDetailScreen() {
   const formatMoney = useMoney();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { db, repos } = useAppData();
-  const refresh = useRefreshOnFocus();
+  useLiveData();
   const form = useForm({ allocation: '' });
   const [limit,setLimit]=useState(25);
   const bank = repos.bankAccounts.getById(id);
@@ -30,7 +32,6 @@ export default function BankDetailScreen() {
   const legacy = getLegacyOpeningBalance(db, bank.currency);
   const activity=readBankActivity(db,bank.id);
   const cash = bank.kind === 'cash', look = accountLook(bank, repos.bankAccounts.list());
-  const uses = [['Use for Expenses', bank.use_for_expenses], ['Receive Invoice Payments', bank.receive_payments], ['Show on Dashboard', bank.show_on_dashboard]] as const;
   const details = [
     ['Account Holder', bank.holder], ['Bank', bank.bank_name], ['Currency', bank.currency],
     ['Account Number', bank.account_number], ['IFSC / SWIFT', bank.ifsc_swift], ['IBAN', bank.iban], ['UPI ID', bank.upi_id],
@@ -39,7 +40,7 @@ export default function BankDetailScreen() {
     <HeaderActions title={accountName(bank)} actions={[
       ...(cash ? [] : [{ icon: 'share', label: 'Share Bank Details', disabled: form.busy, onPress: () => void form.submit(async () => { await Share.share({ message: formatBankDetails(bank), title: 'Bank Details' }); }) } as const]),
       { icon: 'edit', label: cash ? 'Edit Cash' : 'Edit Bank Account', onPress: () => router.push({ pathname: '/bank', params: { id: bank.id } }) },
-    ]} more={repos.bankAccounts.canDelete(bank.id) ? [{ label: 'Delete Account', danger: true, onPress: () => NativeAlert.alert('Delete Account?', 'This account will be removed.', [
+    ]} more={repos.bankAccounts.canDelete(bank.id) ? [{ label: 'Delete Account', danger: true, onPress: () => showPopUp('Delete Account?', 'This account will be removed.', [
       { text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: () => void form.submit(() => { repos.bankAccounts.softDelete(bank.id); router.back(); }) },
     ]) }] : []}/>
     <Card className={look.card} art={look.pattern}><Card.Body className="gap-3">
@@ -56,14 +57,14 @@ export default function BankDetailScreen() {
       <Card.Description>{formatMoney(legacy, bank.currency)} unassigned</Card.Description>
       <MoneyField label="Amount to Assign" currency={bank.currency} value={form.values.allocation} onChange={v=>form.change('allocation',v)} signed/>
       <Button isDisabled={form.busy || !form.values.allocation} onPress={() => void form.submit(async () => {
-        await repos.bankAccounts.allocateLegacyOpening(bank.id, amountMinor(form.values.allocation)); form.change('allocation',''); refresh();
+        await repos.bankAccounts.allocateLegacyOpening(bank.id, amountMinor(form.values.allocation)); form.change('allocation','');
       })}>Assign to This Account</Button>
     </Card.Body></Card>}
     {!cash && <Card><Card.Body className="gap-3"><Card.Title>Payment Details</Card.Title>
       {details.filter(([, value]) => value).map(([label,value]) => <View key={label}><Text className="font-normal text-muted text-xs">{label}</Text><Text selectable className="text-foreground">{value}</Text></View>)}
     </Card.Body></Card>}
-    <Card><Card.Body className="gap-3"><Card.Title>Account Settings</Card.Title>
-      {uses.map(([label, value]) => <View key={label} className="flex-row justify-between"><Text className="font-normal text-muted">{label}</Text><Text className="font-medium text-foreground">{value ? 'On' : 'Off'}</Text></View>)}
+    <Card><Card.Body className="gap-4"><Card.Title>Account Settings</Card.Title>
+      <AccountUses values={bank} onChange={(use, value) => { repos.bankAccounts.update(bank.id, { [use]: value }); }}/>
     </Card.Body></Card>
     <Text className="font-display text-foreground text-xl">Account Activity</Text>
     {activity.length?<ListGroup>{activity.slice(0,limit).map((item,index)=><View key={item.key}>{index>0&&<Separator/>}<ListGroup.Item onPress={()=>{

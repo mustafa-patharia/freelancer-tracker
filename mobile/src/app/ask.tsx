@@ -13,7 +13,7 @@ import { AiSwitcher } from '../components/AiSwitcher';
 import { AnswerChart } from '../components/AnswerChart';
 import { EmptyState } from '../components/EmptyState';
 import { HeaderActions } from '../components/HeaderActions';
-import { useAppData, useRefreshOnFocus } from '../lib/app-data';
+import { useAppData, useLiveData } from '../lib/app-data';
 import { ask, newChat, readAis, stopAnswer, useChat } from '../lib/assistant';
 import { today } from '../lib/form';
 import { icons } from '../lib/icons';
@@ -22,7 +22,7 @@ const Scroll = withUniwind(KeyboardChatScrollView);
 
 export default function AskScreen() {
   const { db, repos } = useAppData(), { turns, doing } = useChat(), { bottom } = useSafeAreaInsets();
-  const refresh = useRefreshOnFocus();
+  const refresh = useLiveData();
   const [text, setText] = useState(''), scroll = useRef<{ scrollTo(to: { y: number; animated: boolean }): void }>(null);
   const [onAccent, muted, ink] = useThemeColor(['accent-foreground', 'muted', 'foreground']).map(String), highlight = String(useCSSVariable('--color-selection'));
   const connected = readAis(repos.settings), connection = connected[0], space = Math.max(bottom, 12), fresh = !turns.length;

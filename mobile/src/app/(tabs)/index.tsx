@@ -20,7 +20,8 @@ import { attentionItems, bankMonthInsights, buildChartSeries, CHART_PERIODS, mon
 import { readMoneyJournal } from '../../../../src/data/repositories/moneyJournal';
 import { listCashExpenses } from '../../../../src/data/repositories/cashExpenses';
 import { listLegacyOpeningBalances } from '../../../../src/data/repositories/settings';
-import { useAppData, useOnNewData } from '../../lib/app-data';
+import { useAppData } from '../../lib/app-data';
+import { useBackgroundVersion } from '../../lib/live';
 import { today } from '../../lib/form';
 import { BankInsights, WorkInsights } from '../../components/HomeInsights';
 import { useMoney } from '../../lib/privacy';
@@ -36,10 +37,9 @@ export default function HomeScreen(){
   const tabBarSpace=useTabBarSpace();
   const {db,repos}=useAppData();
   const [incomeColor,expenseColor,foreground,muted]=useThemeColor(['success','warning','foreground','muted']),edge=String(useCSSVariable('--color-mark-edge'));
-  const [revision,setRevision]=useState(0);
-  useOnNewData(useCallback(()=>{setRevision(value=>value+1);},[]));
+  const revision=useBackgroundVersion();
   const day=today(),month=day.slice(0,7);
-  // Re-read committed records on focus, not every chart tap or bank swipe.
+  // Read again when something is saved, not on every chart tap or bank swipe.
   const data=useMemo(()=>{
     const allBanks=repos.bankAccounts.list(),banks=allBanks.filter(b=>b.show_on_dashboard===1);
     const payments=repos.payments.list(),expenses=listCashExpenses(db),transfers=repos.bankTransfers.list(),invoices=repos.invoices.list();
@@ -64,8 +64,7 @@ export default function HomeScreen(){
     }));
     return {cards,allBanks,banks,payments,expenses,transfers,invoices,attention,overview,portfolio,firstName,projectExpenses,work,legacy:listLegacyOpeningBalances(db),firstMonth:repos.settings.get('first_month_tracked')||earliest,revision};
   },[db,repos,revision,day,month]);
-  const {cards,allBanks,banks,payments,expenses,transfers,attention,overview,portfolio,firstName,legacy,firstMonth,projectExpenses,work}=data;
-  const workCurrencies=currenciesIn(portfolio.committed,portfolio.pipeline,portfolio.left_to_collect);
+  const {cards,allBanks,banks,payments,expenses,attention,overview,portfolio,firstName,legacy,firstMonth,work}=data;
   const {width}=useWindowDimensions();
   const pageWidth=Math.max(260,width-40);
   const [selectedBank,setSelectedBank]=useState<string>();
@@ -76,7 +75,10 @@ export default function HomeScreen(){
   const reports=bank?calculateMonthlyReport(firstMonth,month,bank.currency,bank.opening_balance,payments.filter(p=>p.bank_account_id===bank.id),expenses.filter(e=>e.bank_account_id===bank.id)):[];
   const current=monthComparison(reports,month);
   const saving=current.income>current.expenses&&current.income>0,onSaved=saving?'text-ink-500':'text-foreground';
-  const bankInsights=bank?bankMonthInsights({bankId:bank.id,currency:bank.currency,month,payments,expenses,projectExpenses,transfers}):null;
+  const bankInsights=useMemo(()=>{
+    const bank=data.banks.find(b=>b.id===selectedBank)??data.banks[0];
+    return bank?bankMonthInsights({bankId:bank.id,currency:bank.currency,month,payments:data.payments,expenses:data.expenses,projectExpenses:data.projectExpenses,transfers:data.transfers}):null;
+  },[data,selectedBank,month]);
   const chart=buildChartSeries(reports,period,month);
   const selected=chart.find(row=>row.month===selectedMonth)??chart.at(-1);
   const streak=onTrackStreak(reports,month);
@@ -87,6 +89,29 @@ export default function HomeScreen(){
     {value:row.income/100,frontColor:incomeColor,barBorderColor:edge,barBorderWidth:1,spacing:3,label:row.label,labelWidth:barWidth*2+3,labelTextStyle:{fontSize:10,fontFamily:'AlbertMedium',color:muted},onPress:()=>setSelectedMonth(row.month)},
     {value:row.expenses/100,frontColor:expenseColor,barBorderColor:edge,barBorderWidth:1,spacing:groupGap,onPress:()=>setSelectedMonth(row.month)},
   ]);
+  // The same for every account, so a swipe between accounts leaves it alone.
+  const allAccounts=useMemo(()=>{
+    const workCurrencies=currenciesIn(portfolio.committed,portfolio.pipeline,portfolio.left_to_collect);
+    return <>
+      <WorkInsights {...work} month={month}/>
+      {overview.length>0&&<CardButton hint="Opens Reports" onPress={()=>router.push('/reports')}><Card.Header><Card.Title className="font-display">Money Overview</Card.Title><Card.Description>All accounts by currency, including hidden ones</Card.Description></Card.Header><Card.Body className="gap-2 pt-2">
+        {overview.map((row,index)=><View key={row.currency}>{index>0&&<Separator className="mb-3 mt-1"/>}<Text className="font-medium text-muted">{row.currency}</Text>
+          {([['Payment Methods',row.cash],['Clients Owe You',row.receivable],['You Owe Vendors',row.payable],...(row.customerCredit?[['Customer Credits',row.customerCredit] as const]:[])] as const).map(([label,value])=><View key={label} className="py-2 flex-row justify-between gap-2"><Text className="font-normal text-muted flex-1">{label}</Text><Text className={'font-semibold '+(value>0&&label!=='Payment Methods'?'text-spend':'text-foreground')}>{formatMoney(value,row.currency)}</Text></View>)}
+        </View>)}
+      </Card.Body></CardButton>}
+      {workCurrencies.length>0&&<CardButton hint="Opens Work" onPress={()=>router.push('/(tabs)/work')}><Card.Header><Card.Title className="font-display">Project Overview</Card.Title><Card.Description>Contract balances include invoiced amounts; pipeline is not yet earned.</Card.Description></Card.Header><Card.Body className="gap-4">
+      {workCurrencies.map((currency,index)=><View key={currency} className="gap-2">{index>0&&<Separator/>}<Text className="font-medium text-muted">{currency}</Text>{([['Committed Quotes',portfolio.committed[currency]??0],['Remaining Contract Amount',portfolio.left_to_collect[currency]??0],['Quotation Pipeline',portfolio.pipeline[currency]??0]] as const).map(([label,value])=><View key={label} className="flex-row justify-between gap-2"><Text className="font-normal text-muted flex-1">{label}</Text><Text className="font-semibold text-foreground">{formatMoney(value,currency)}</Text></View>)}</View>)}
+      </Card.Body></CardButton>}
+      {legacy.length>0&&<Alert status="warning"><Alert.Indicator/><Alert.Content><Alert.Title>Unassigned Opening Balances</Alert.Title><Alert.Description>{legacy.map(x=>formatMoney(x.amount,x.currency)).join(', ')}</Alert.Description><Button size="sm" variant="ghost" className="mt-3" onPress={()=>router.push('/banks')}>Assign Balances</Button></Alert.Content></Alert>}
+      {attention.length>0&&<View className="gap-3"><Text className="text-foreground font-display text-xl">Needs Attention</Text><ListGroup>{attention.map((item,index)=><View key={item.kind+item.id}>{index>0&&<Separator/>}<ListGroup.Item onPress={()=>{
+        if(item.kind==='bill')router.push({pathname:'/bill-detail',params:{id:item.id}});
+        if(item.kind==='invoice')router.push({pathname:'/invoice-detail',params:{id:item.id}});
+        if(item.kind==='project')router.push({pathname:'/project-detail',params:{id:item.id}});
+        if(item.kind==='service')router.push({pathname:'/service-detail',params:{id:item.id}});
+        if(item.kind==='payment'){const p=payments.find(p=>p.id===item.id);if(p)router.push({pathname:'/payment',params:{id:p.id,invoiceId:p.invoice_id}});}
+      }}><ListGroup.ItemPrefix><IconCircle {...attentionLook[item.kind]}/></ListGroup.ItemPrefix><ListGroup.ItemContent><ListGroup.ItemTitle>{item.title}</ListGroup.ItemTitle><ListGroup.ItemDescription>{item.subtitle}</ListGroup.ItemDescription></ListGroup.ItemContent><ListGroup.ItemSuffix>{item.amount!==undefined&&item.currency?<Text className="font-medium text-foreground">{formatMoney(item.amount,item.currency)}</Text>:undefined}</ListGroup.ItemSuffix></ListGroup.Item></View>)}</ListGroup></View>}
+    </>;
+  },[attention,formatMoney,legacy,month,overview,payments,portfolio,work]);
   return <SafeAreaView edges={['top']} style={{flex:1}}>
     <ScrollView className="flex-1" contentContainerClassName="px-5 pt-5 gap-4" contentContainerStyle={{paddingBottom:tabBarSpace}} showsVerticalScrollIndicator={false}>
       <View className="flex-row justify-between items-end">
@@ -115,23 +140,7 @@ export default function HomeScreen(){
         </>}
       </>}
       {bank&&bankInsights&&<BankInsights data={bankInsights} currency={bank.currency} month={month} account={accountName(bank)}/>}
-      <WorkInsights {...work} month={month}/>
-      {overview.length>0&&<CardButton hint="Opens Reports" onPress={()=>router.push('/reports')}><Card.Header><Card.Title className="font-display">Money Overview</Card.Title><Card.Description>All accounts by currency, including hidden ones</Card.Description></Card.Header><Card.Body className="gap-2 pt-2">
-        {overview.map((row,index)=><View key={row.currency}>{index>0&&<Separator className="mb-3 mt-1"/>}<Text className="font-medium text-muted">{row.currency}</Text>
-          {([['Payment Methods',row.cash],['Clients Owe You',row.receivable],['You Owe Vendors',row.payable],...(row.customerCredit?[['Customer Credits',row.customerCredit] as const]:[])] as const).map(([label,value])=><View key={label} className="py-2 flex-row justify-between gap-2"><Text className="font-normal text-muted flex-1">{label}</Text><Text className={'font-semibold '+(value>0&&label!=='Payment Methods'?'text-spend':'text-foreground')}>{formatMoney(value,row.currency)}</Text></View>)}
-        </View>)}
-      </Card.Body></CardButton>}
-      {workCurrencies.length>0&&<CardButton hint="Opens Work" onPress={()=>router.push('/(tabs)/work')}><Card.Header><Card.Title className="font-display">Project Overview</Card.Title><Card.Description>Contract balances include invoiced amounts; pipeline is not yet earned.</Card.Description></Card.Header><Card.Body className="gap-4">
-      {workCurrencies.map((currency,index)=><View key={currency} className="gap-2">{index>0&&<Separator/>}<Text className="font-medium text-muted">{currency}</Text>{([['Committed Quotes',portfolio.committed[currency]??0],['Remaining Contract Amount',portfolio.left_to_collect[currency]??0],['Quotation Pipeline',portfolio.pipeline[currency]??0]] as const).map(([label,value])=><View key={label} className="flex-row justify-between gap-2"><Text className="font-normal text-muted flex-1">{label}</Text><Text className="font-semibold text-foreground">{formatMoney(value,currency)}</Text></View>)}</View>)}
-      </Card.Body></CardButton>}
-      {legacy.length>0&&<Alert status="warning"><Alert.Indicator/><Alert.Content><Alert.Title>Unassigned Opening Balances</Alert.Title><Alert.Description>{legacy.map(x=>formatMoney(x.amount,x.currency)).join(', ')}</Alert.Description><Button size="sm" variant="ghost" className="mt-3" onPress={()=>router.push('/banks')}>Assign Balances</Button></Alert.Content></Alert>}
-      {attention.length>0&&<View className="gap-3"><Text className="text-foreground font-display text-xl">Needs Attention</Text><ListGroup>{attention.map((item,index)=><View key={item.kind+item.id}>{index>0&&<Separator/>}<ListGroup.Item onPress={()=>{
-        if(item.kind==='bill')router.push({pathname:'/bill-detail',params:{id:item.id}});
-        if(item.kind==='invoice')router.push({pathname:'/invoice-detail',params:{id:item.id}});
-        if(item.kind==='project')router.push({pathname:'/project-detail',params:{id:item.id}});
-        if(item.kind==='service')router.push({pathname:'/service-detail',params:{id:item.id}});
-        if(item.kind==='payment'){const p=payments.find(p=>p.id===item.id);if(p)router.push({pathname:'/payment',params:{id:p.id,invoiceId:p.invoice_id}});}
-      }}><ListGroup.ItemPrefix><IconCircle {...attentionLook[item.kind]}/></ListGroup.ItemPrefix><ListGroup.ItemContent><ListGroup.ItemTitle>{item.title}</ListGroup.ItemTitle><ListGroup.ItemDescription>{item.subtitle}</ListGroup.ItemDescription></ListGroup.ItemContent><ListGroup.ItemSuffix>{item.amount!==undefined&&item.currency?<Text className="font-medium text-foreground">{formatMoney(item.amount,item.currency)}</Text>:undefined}</ListGroup.ItemSuffix></ListGroup.Item></View>)}</ListGroup></View>}
+      {allAccounts}
     </ScrollView>
   </SafeAreaView>;
 }

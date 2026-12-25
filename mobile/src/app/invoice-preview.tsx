@@ -5,7 +5,7 @@ import { ScrollView, Text, View } from 'react-native';
 import { LimeButton } from '../components/LimeButton';
 import { formatMoney } from '../../../src/domain';
 import { invoiceDocument } from '../../../src/pdf/invoice';
-import { useAppData, useRefreshOnFocus } from '../lib/app-data';
+import { useAppData, useLiveData } from '../lib/app-data';
 import { useForm } from '../lib/form';
 import { readInvoice, shareInvoice } from '../lib/invoice-share';
 
@@ -30,7 +30,7 @@ function Row({ label, detail, amount }: { label: string; detail?: string | null;
 export default function InvoicePreviewScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { repos } = useAppData();
-  useRefreshOnFocus();
+  useLiveData();
   const form = useForm({});
   const content = readInvoice(repos, id);
   if (!content) return <Text className="font-normal text-foreground p-5">Invoice not found.</Text>;

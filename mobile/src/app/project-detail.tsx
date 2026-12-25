@@ -2,15 +2,16 @@ import { HeaderActions } from '../components/HeaderActions';
 import { router,useLocalSearchParams } from 'expo-router';
 import { Button, Chip, Separator } from 'heroui-native';
 import { Alert, Card, ListGroup } from '../components/surfaces';
-import { Alert as NativeAlert, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { calculateInvoice, calculateProject, calculateProjectCosts, isFullyInvoiced } from '../../../src/domain';
-import { useAppData,useRefreshOnFocus } from '../lib/app-data';
+import { useAppData,useLiveData } from '../lib/app-data';
 import { statusLabel, useForm } from '../lib/form';
 import { useMoney } from '../lib/privacy';
+import { showPopUp } from '../lib/pop-up';
 
 export default function ProjectDetail(){
   const formatMoney = useMoney();
-  const {id}=useLocalSearchParams<{id:string}>(),{repos}=useAppData();useRefreshOnFocus();const form=useForm({});
+  const {id}=useLocalSearchParams<{id:string}>(),{repos}=useAppData();useLiveData();const form=useForm({});
   const p=repos.projects.getById(id);
   if(!p)return <Text className="font-normal text-muted p-5">Project not found.</Text>;
   const expenses=repos.expenseItems.list().filter(e=>e.project_id===id),payments=repos.payments.list();
@@ -21,7 +22,7 @@ export default function ProjectDetail(){
   const canInvoice=!isFullyInvoiced(p,calc.expected,invoices)||cost.unbilled>0;
   const money=(value:number|null)=>p.contract_currency&&value!=null?formatMoney(value,p.contract_currency):'—';
   return <ScrollView className="flex-1 bg-background" contentContainerClassName="px-5 pt-4 gap-4 pb-8">
-    <HeaderActions title="Project Details" actions={[{icon:'edit',label:'Edit Project',onPress:()=>router.push({pathname:'/project',params:{id}})}]} more={expenses.length||invoices.length?[]:[{label:'Delete Project',danger:true,onPress:()=>NativeAlert.alert('Delete Project?','This removes the project from your work list.',[{text:'Cancel'},{text:'Delete',style:'destructive',onPress:()=>void form.submit(()=>{repos.projects.softDelete(id);router.back();})}])}]}/>
+    <HeaderActions title="Project Details" actions={[{icon:'edit',label:'Edit Project',onPress:()=>router.push({pathname:'/project',params:{id}})}]} more={expenses.length||invoices.length?[]:[{label:'Delete Project',danger:true,onPress:()=>showPopUp('Delete Project?','This removes the project from your work list.',[{text:'Cancel',style:'cancel'},{text:'Delete',style:'destructive',onPress:()=>void form.submit(()=>{repos.projects.softDelete(id);router.back();})}])}]}/>
     <Card className="bg-ink-500 p-5"><Card.Body className="gap-2"><Text className="font-medium text-silver-300">{p.status}</Text><Text className="font-display text-snow-500 text-2xl">{p.name}</Text><Text className="font-normal text-silver-300">{repos.customers.getById(p.customer_id)?.client_name}</Text><Text className="font-display text-snow-500 text-3xl" adjustsFontSizeToFit numberOfLines={1}>{money(calc.expected)}</Text><Text className="font-normal text-silver-300">Quoted Fee</Text></Card.Body></Card>
     <View className="flex-row gap-3">{([['Expected Net',cost.expectedNet],['Cash Net',cost.cashNet]] as const).map(([label,net])=>{
       const [card,on]=!net?['bg-surface','text-foreground']:net>0?['bg-tint-lime','text-on-lime']:['bg-warning-soft','text-on-orange'];

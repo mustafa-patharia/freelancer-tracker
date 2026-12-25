@@ -224,3 +224,26 @@ test('an invoice can be paid by several rows in the file', async () => {
   expect(report.issues).toEqual([{ sheet: 'Payments', row: 4, message: 'This invoice is already paid in full.' }])
   expect(Object.values(added(await importTables(db, tables, true))).every(count => count === 0)).toBe(true)
 })
+
+test('an account already in the app without an opening balance gets it from the file, and one that ends below zero is named', async () => {
+  const r = createRepositories(db)
+  r.bankAccounts.create({ code: 'BNK-AED', holder: 'Alex', bank_name: 'Bank A', currency: 'AED' })
+  r.bankAccounts.create({ code: 'BNK-SET', holder: 'Alex', bank_name: 'Bank S', currency: 'AED', opening_balance: 5000 })
+  const { tables } = readWorkbook(sampleWorkbook({
+    'Payment Methods': [['Bank code', 'Account type', 'Currency', 'Opening balance', 'Account holder', 'Bank name'],
+      ['BNK-AED', 'Bank', 'AED', 1000, 'Alex', 'Bank A'], ['BNK-SET', 'Bank', 'AED', 900, 'Alex', 'Bank S'], ['CSH-AED', 'Cash', 'AED', 0, null, 'Wallet']],
+    Transfers: [['Transfer date', 'From bank code', 'To bank code', 'Amount sent'],
+      ['2026-03-01', 'BNK-AED', 'CSH-AED', 1000], ['2026-03-02', 'BNK-SET', 'CSH-AED', 60]],
+    Banks: [['nothing here']], Customers: [], Projects: [], Services: [], 'Time logs': [], Invoices: [], Payments: [], Expenses: [], Settings: [],
+  }))
+  const preview = await importTables(db, tables, false)
+  expect(preview.issues).toEqual([])
+  expect(preview.notes).toHaveLength(2)
+  expect(preview.notes[0]).toContain('Bank A had no opening balance')
+  expect(preview.notes[1]).toContain('Bank S ends below zero')
+  expect(r.bankAccounts.list().find(row => row.code === 'BNK-AED')!.opening_balance).toBe(0)
+  await importTables(db, tables, true)
+  // A balance the person typed is never replaced.
+  expect(r.bankAccounts.list().filter(row => row.kind === 'bank').map(row => [row.code, row.opening_balance])).toEqual([['BNK-AED', 100_000], ['BNK-SET', 5000]])
+  expect((await importTables(db, tables, false)).notes).toHaveLength(1)
+})

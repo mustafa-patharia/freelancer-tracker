@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { router } from 'expo-router';
 import { Chip, Separator, useThemeColor } from 'heroui-native';
 import { Card } from './surfaces';
@@ -8,9 +9,10 @@ import { CardButton } from './CardButton';
 import { type Currency } from '../../../src/domain';
 import { type bankMonthInsights, shortMonthLabel } from '../../../src/domain/home';
 import { useMoney } from '../lib/privacy';
+import { openExpenses } from '../lib/open-expenses';
 
 type BankInsightsProps = { data: ReturnType<typeof bankMonthInsights>; currency: Currency; month: string; account: string };
-export function BankInsights({data,currency,month,account}: BankInsightsProps) {
+export const BankInsights = memo(function BankInsights({data,currency,month,account}: BankInsightsProps) {
   const formatMoney = useMoney();
   const [orange,surface]=useThemeColor(['warning','surface']);
   const [violet,neutral,edge]=useCSSVariable(['--color-violet-500','--color-mark-neutral','--color-mark-edge']).map(String);
@@ -22,7 +24,7 @@ export function BankInsights({data,currency,month,account}: BankInsightsProps) {
   const chartData=spending.filter(row=>row.value>0).map(row=>({value:row.value,color:row.color}));
   const chartValid=data.total>0&&spending.every(row=>row.value>=0);
   return <>
-    <CardButton className="p-5 gap-4" hint="Opens Expenses" onPress={()=>router.push('/expenses')}>
+    <CardButton className="p-5 gap-4" hint="Opens Expenses" onPress={openExpenses}>
       <Card.Header><Card.Title className="font-display">Spending Breakdown</Card.Title><Card.Description>{shortMonthLabel(month)}, {account}</Card.Description></Card.Header>
       <Card.Body className="gap-4">
         {chartValid?<View pointerEvents="none" className="items-center"><PieChart data={chartData} donut radius={86} innerRadius={62} backgroundColor={surface} innerCircleColor={surface} strokeColor={edge} strokeWidth={1} centerLabelComponent={()=><View className="items-center px-2"><Text className="text-muted text-xs font-medium">Total Spent</Text><Text className="text-foreground text-lg font-display" numberOfLines={1} adjustsFontSizeToFit>{formatMoney(data.total,currency)}</Text></View>}/></View>:<View className="items-center bg-background rounded-2xl py-5"><Text className="font-display text-foreground text-xl">{formatMoney(data.total,currency)}</Text><Text className="font-normal text-muted text-sm">{data.total===0?'No spending this month':'Net Spending'}</Text></View>}
@@ -36,7 +38,7 @@ export function BankInsights({data,currency,month,account}: BankInsightsProps) {
       </Card.Body>
     </CardButton>
   </>;
-}
+});
 
 export function WorkInsights({active,completed,pipeline,paid,open,loggedHours,reservedHours,unbilledServices,month}: {
   active:number; completed:number; pipeline:number; paid:number; open:number;

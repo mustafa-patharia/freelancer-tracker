@@ -5,11 +5,11 @@ import { Chip, Separator } from 'heroui-native';
 import { ListGroup } from '../components/surfaces';
 import { View } from 'react-native';
 import { calculateInvoice } from '../../../src/domain';
-import { useAppData, useRefreshOnFocus } from '../lib/app-data';
+import { useAppData, useLiveData } from '../lib/app-data';
 import { useMoney } from '../lib/privacy';
 export default function InvoicesScreen(){
   const formatMoney = useMoney();
-  const {repos}=useAppData();useRefreshOnFocus();const invoices=repos.invoices.list(),payments=repos.payments.list();
+  const {repos}=useAppData();useLiveData();const invoices=repos.invoices.list(),payments=repos.payments.list();
   return <ListScreen add={invoices.length>0&&{label:'New Invoice',onPress:()=>router.push('/invoice')}}>
     {!invoices.length?<EmptyState illustration="invoice" title="Your First Invoice" description="Bill your client and track the payment against it." actionLabel="New Invoice" onAction={()=>router.push('/invoice')} />:<ListGroup>{invoices.map((invoice,index)=>{
       const calc=calculateInvoice(invoice,payments);

@@ -1,3 +1,4 @@
+import { Dropdown } from '../components/Dropdown';
 import { FormScroll } from '../components/FormScroll';
 import { LimeButton } from '../components/LimeButton';
 import { Input } from '../components/inputs';
@@ -5,14 +6,14 @@ import MoneyField from '../components/MoneyField';
 import DateField from '../components/DateField';
 import { useState } from 'react';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { Button, Checkbox, Label, Select, TextField } from 'heroui-native';
+import { Button, Checkbox, Label, TextField } from 'heroui-native';
 import { Alert, Card } from '../components/surfaces';
-import { ScrollView, Text, View } from 'react-native';
-import { CURRENCY_INFO, CURRENCIES, formatMoney, type Currency } from '../../../src/domain';
+import { Text, View } from 'react-native';
+import { formatMoney, type Currency } from '../../../src/domain';
 import { getHomeCurrency } from '../../../src/data/repositories/settings';
-import { accountName, accountsFor } from '../lib/accounts';
+import { accountName, accountsFor, currencyOptions, startCurrency } from '../lib/accounts';
 import { useAppData } from '../lib/app-data';
-import { amountMinor, selectedOption, today, useForm } from '../lib/form';
+import { amountMinor, today, useForm } from '../lib/form';
 
 export default function InvoiceScreen(){
   const {id,projectId}=useLocalSearchParams<{id?:string;projectId?:string}>();const {repos,db}=useAppData();
@@ -20,7 +21,7 @@ export default function InvoiceScreen(){
   const expenses=repos.expenseItems.list(), allInvoices=repos.invoices.list();
   const [serviceIds,setServiceIds]=useState<string[]>([...(row?.service_ids??[])]);
   const [expenseIds,setExpenseIds]=useState<string[]>(expenses.filter(x=>x.invoice_id===row?.id).map(x=>x.id));
-  const form=useForm({date:row?.invoice_date??today(),customer:row?.customer_id??project?.customer_id??'',project:row?.project_id??project?.id??'',currency:row?.currency??project?.contract_currency??getHomeCurrency(db),bank:row?.pay_to_bank_id??'',base:row?String((row.billed_amount-(row.reimbursement_amount??0))/100):'',pct:row?.invoice_pct==null?'':String(row.invoice_pct*100),bonus:row?.bonus_received==null?'':String(row.bonus_received/100),alt:row?.alt_currency??'',altAmount:row?.alt_amount==null?'':String(row.alt_amount/100)});
+  const form=useForm({date:row?.invoice_date??today(),customer:row?.customer_id??project?.customer_id??'',project:row?.project_id??project?.id??'',currency:row?.currency??project?.contract_currency??startCurrency(repos.bankAccounts.list(),getHomeCurrency(db)),bank:row?.pay_to_bank_id??'',base:row?String((row.billed_amount-(row.reimbursement_amount??0))/100):'',pct:row?.invoice_pct==null?'':String(row.invoice_pct*100),bonus:row?.bonus_received==null?'':String(row.bonus_received/100),alt:row?.alt_currency??'',altAmount:row?.alt_amount==null?'':String(row.alt_amount/100)});
   const {values,change,busy,submit}=form;
   const projects=repos.projects.list().filter(x=>x.customer_id===values.customer);
   const services=repos.services.list().filter(x=>x.customer_id===values.customer&&x.currency===values.currency&&!allInvoices.some(inv=>inv.id!==row?.id&&inv.service_ids.includes(x.id)));
@@ -31,11 +32,14 @@ export default function InvoiceScreen(){
   const sameServices=!!row&&values.project===(row.project_id??'')&&serviceIds.length===row.service_ids.length&&serviceIds.every(x=>row.service_ids.includes(x));
   const billedServices=sameServices&&row.project_id?row.billed_service_amount??serviceTotal:serviceTotal;
   const banks=accountsFor(repos.bankAccounts.list(),'receive_payments',row?.pay_to_bank_id).filter(x=>x.currency===values.currency||x.currency===values.alt);
+  const currencies=currencyOptions(repos.bankAccounts.list(),row?.currency,row?.alt_currency,values.currency,values.alt);
+  const others=currencies.filter(x=>x.value!==values.currency);
   const keys=[
     {key:'customer',label:'Customer',options:repos.customers.list().map(x=>({value:x.id,label:x.client_name}))},
     {key:'project',label:'Project (optional)',options:[{value:'',label:'No Project'},...projects.map(x=>({value:x.id,label:x.name}))]},
-    {key:'currency',label:'Invoice Currency',options:CURRENCIES.map(value=>({value,label:CURRENCY_INFO[value].symbol+' '+value}))},
-    {key:'alt',label:'Alternative Currency (optional)',options:[{value:'',label:'None'},...CURRENCIES.filter(v=>v!==values.currency).map(value=>({value,label:CURRENCY_INFO[value].symbol+' '+value}))]},
+    {key:'currency',label:'Invoice Currency',options:currencies},
+    // Nothing to offer when every account is in the invoice's own currency.
+    ...(others.length?[{key:'alt' as const,label:'Alternative Currency (optional)',options:[{value:'',label:'None'},...others]}]:[]),
     {key:'bank',label:'Pay To',options:banks.map(x=>({value:x.id,label:accountName(x)+', '+x.currency}))},
   ] as const;
   let total='—';try{total=formatMoney(amountMinor(values.base||'0',true)+reimbursement,values.currency as Currency);}catch{}
@@ -43,7 +47,7 @@ export default function InvoiceScreen(){
   return <FormScroll className="flex-1 bg-background" contentContainerClassName="px-5 pt-4 gap-4 pb-8">
     <Stack.Screen options={{title:row?'Edit Invoice':'New Invoice'}}/>
     <Card><Card.Body className="gap-4"><DateField label="Invoice Date" value={values.date} onChange={v=>change('date',v)}/>
-    {keys.map(({key,label,options})=><View key={key} className="gap-2"><Label>{label}</Label><Select value={selectedOption(options,values[key])} onValueChange={o=>{if(!o||Array.isArray(o))return;change(key,o.value as never);if(key==='customer'){change('project','');setServiceIds([]);setExpenseIds([]);}if(key==='project'){setExpenseIds([]);const p=projects.find(x=>x.id===o.value);if(p?.contract_currency){change('currency',p.contract_currency);change('bank','');change('alt','');setServiceIds([]);}}if(key==='currency'){setServiceIds([]);setExpenseIds([]);change('bank','');change('alt','');}if(key==='alt')change('bank','');}} presentation="dialog"><Select.Trigger><Select.Value placeholder={label}/><Select.TriggerIndicator/></Select.Trigger><Select.Portal><Select.Overlay/><Select.Content presentation="dialog"><ScrollView style={{maxHeight:320}}>{options.map(o=><Select.Item key={o.value} {...o}/>)}</ScrollView></Select.Content></Select.Portal></Select></View>)}
+    {keys.map(({key,label,options})=><Dropdown key={key} label={label} options={options} value={values[key]} onChange={value=>{change(key,value as never);if(key==='customer'){change('project','');setServiceIds([]);setExpenseIds([]);}if(key==='project'){setExpenseIds([]);const p=projects.find(x=>x.id===value);if(p?.contract_currency){change('currency',p.contract_currency);change('bank','');change('alt','');setServiceIds([]);}}if(key==='currency'){setServiceIds([]);setExpenseIds([]);change('bank','');change('alt','');}if(key==='alt')change('bank','');}}/>)}
     {!!values.alt&&<MoneyField label="Alternative Invoice Total" currency={values.alt as Currency} value={values.altAmount} onChange={v=>change('altAmount',v)} required/>}
     </Card.Body></Card>
     {!!services.length&&<Card><Card.Body className="gap-3"><Card.Title>Services</Card.Title>{services.map(x=><View key={x.id} className="flex-row items-center gap-3"><Checkbox variant="secondary" accessibilityLabel={x.description} isSelected={serviceIds.includes(x.id)} onSelectedChange={v=>setServiceIds(old=>v?[...old,x.id]:old.filter(i=>i!==x.id))}/><Text className="font-normal flex-1 text-foreground">{x.description}, {formatMoney(repos.services.calculate(x.id).amount??0,x.currency)}</Text></View>)}<Text className="font-normal text-muted">Selected Services: {formatMoney(billedServices,values.currency as Currency)}</Text>{!values.project&&<Button variant="outline" onPress={()=>change('base',String(serviceTotal/100))}>Use Service Total</Button>}</Card.Body></Card>}

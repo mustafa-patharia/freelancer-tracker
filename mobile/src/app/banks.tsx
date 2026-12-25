@@ -8,13 +8,13 @@ import { bankLedger } from '../../../src/domain';
 import { listCashExpenses } from '../../../src/data/repositories/cashExpenses';
 import { listLegacyOpeningBalances } from '../../../src/data/repositories/settings';
 import { accountName } from '../lib/accounts';
-import { useAppData, useRefreshOnFocus } from '../lib/app-data';
+import { useAppData, useLiveData } from '../lib/app-data';
 import { useMoney } from '../lib/privacy';
 
 export default function BanksScreen() {
   const formatMoney = useMoney();
   const { repos, db } = useAppData();
-  useRefreshOnFocus();
+  useLiveData();
   const rows = repos.bankAccounts.list();
   const payments = repos.payments.list(), expenses = listCashExpenses(db), transfers = repos.bankTransfers.list();
   const legacy = listLegacyOpeningBalances(db);

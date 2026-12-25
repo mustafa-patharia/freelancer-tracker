@@ -3,11 +3,11 @@ import { Card } from '../components/surfaces';
 import { ScrollView, Text, View } from 'react-native';
 import { journalBalances } from '../../../src/domain';
 import { readMoneyJournal } from '../../../src/data/repositories/moneyJournal';
-import { useAppData, useRefreshOnFocus } from '../lib/app-data';
+import { useAppData, useLiveData } from '../lib/app-data';
 import { useMoney } from '../lib/privacy';
 export default function LedgerScreen(){
   const formatMoney = useMoney();
-  const {db,repos}=useAppData();useRefreshOnFocus();
+  const {db,repos}=useAppData();useLiveData();
   const journal=readMoneyJournal(db);
   const balances=journalBalances(journal);
   const names=new Map(repos.bankAccounts.list().map(bank=>['bank:'+bank.id,bank.nickname||bank.bank_name]));

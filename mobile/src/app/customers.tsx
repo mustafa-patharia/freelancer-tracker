@@ -4,10 +4,10 @@ import { router } from 'expo-router';
 import { Separator } from 'heroui-native';
 import { ListGroup } from '../components/surfaces';
 import { View } from 'react-native';
-import { useAppData, useRefreshOnFocus } from '../lib/app-data';
+import { useAppData, useLiveData } from '../lib/app-data';
 
 export default function CustomersScreen() {
-  const { repos } = useAppData(); useRefreshOnFocus();
+  const { repos } = useAppData(); useLiveData();
   const rows = repos.customers.list();
   return <ListScreen add={rows.length>0&&{label:'Add Customer',onPress:() => router.push('/customer')}}>
     {!rows.length ? <EmptyState illustration="customer" title="Your First Customer" description="Keep billing and contact details together for future projects." actionLabel="Add Customer" onAction={()=>router.push('/customer')} /> : <ListGroup>{rows.map((row,index) => <View key={row.id}>{index > 0 && <Separator/>}<ListGroup.Item onPress={() => router.push({pathname:'/customer',params:{id:row.id}})}>

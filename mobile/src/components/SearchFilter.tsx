@@ -1,15 +1,12 @@
 import { useState } from 'react';
 import { Button, Dialog, PressableFeedback, SearchField, useThemeColor } from 'heroui-native';
-import { ScrollView, Text, View, useWindowDimensions } from 'react-native';
-import { Easing, SlideInDown, SlideOutDown } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ScrollView, Text, View } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 import { countFilters, toggleFilter, type FilterGroup, type FilterValues } from '../lib/filters';
 import { icons } from '../lib/icons';
+import { withoutKeyboard } from '../lib/keyboard';
 import { SearchInput } from './inputs';
-
-// Eases out and stops at the edge. A spring runs past it and shows a gap under the panel.
-const SLIDE = { entering: SlideInDown.duration(280).easing(Easing.out(Easing.cubic)), exiting: SlideOutDown.duration(200).easing(Easing.in(Easing.cubic)) };
+import { Panel } from './Panel';
 
 type Props<T> = {
   query: string; onQuery: (query: string) => void; placeholder: string;
@@ -23,22 +20,19 @@ type Props<T> = {
 export function SearchFilter<T>({ query, onQuery, placeholder, groups, values, onValues, result }: Props<T>) {
   const [open, setOpen] = useState(false);
   const [plain, onAccent] = useThemeColor(['foreground', 'accent-foreground']);
-  const insets = useSafeAreaInsets(), { height } = useWindowDimensions();
   // One option in a group cannot narrow anything, unless it is already on.
   const shown = groups.filter(group => group.options.length > 1 || values[group.key]?.length);
   const active = countFilters(values);
   return <View><View className="flex-row items-center gap-2">
     <View className="flex-1"><SearchField value={query} onChange={onQuery}><SearchField.Group><SearchField.SearchIcon/><SearchInput placeholder={placeholder}/><SearchField.ClearButton/></SearchField.Group></SearchField></View>
-    {shown.length > 0 && <View><PressableFeedback accessibilityRole="button" accessibilityLabel={active ? `Filters, ${active} on` : 'Filters'} onPress={() => setOpen(true)}
+    {shown.length > 0 && <View><PressableFeedback accessibilityRole="button" accessibilityLabel={active ? `Filters, ${active} on` : 'Filters'} onPress={() => withoutKeyboard(() => setOpen(true))}
       className={'size-12 items-center justify-center rounded-full border ' + (active ? 'bg-accent border-accent' : 'bg-field border-field-border')}>
       <SvgXml xml={icons.filter.replace(/black/g, String(active ? onAccent : plain))} width={20} height={20}/>
     </PressableFeedback>
       {active > 0 && <View pointerEvents="none" className="absolute -top-1 -right-1 min-w-5 h-5 px-1 items-center justify-center rounded-full bg-orange-500"><Text className="font-semibold text-xs text-ink-900">{active}</Text></View>}
     </View>}
   </View>
-    {/* A dialog inside the app, not a Modal: Android first lays its window out short of the bottom bar, which shows as a gap. */}
-    <Dialog isOpen={open} onOpenChange={setOpen}><Dialog.Portal className="justify-end p-0"><Dialog.Overlay/>
-      <Dialog.Content isSwipeable={false} animation={SLIDE} className="rounded-b-none p-5 gap-4" style={{ maxHeight: height * 0.8, paddingBottom: insets.bottom + 20 }}>
+    <Panel open={open} onOpenChange={setOpen}>
         <View className="flex-row items-center justify-between min-h-11">
           <Dialog.Title className="font-display text-xl">Filters</Dialog.Title>
           {active > 0 && <Button size="sm" variant="ghost" onPress={() => onValues({})}>Clear All</Button>}
@@ -55,7 +49,6 @@ export function SearchFilter<T>({ query, onQuery, placeholder, groups, values, o
           </View>)}
         </ScrollView>
         <Button onPress={() => setOpen(false)}>{`Show ${result}`}</Button>
-      </Dialog.Content>
-    </Dialog.Portal></Dialog>
+    </Panel>
   </View>;
 }

@@ -1,7 +1,7 @@
 // @ts-ignore Bun provides this module and the app scaffold omits Bun's type declarations.
 import { expect, test } from 'bun:test'
 import {
-  amountDueIn, calculateDashboard, calculateInvoice, calculateMonthlyReport, calculatePaymentSnapshot, calculatePortfolio, spendingByCategory,
+  accountReport, amountDueIn, bankLedger, calculateDashboard, calculateInvoice, calculateMonthlyReport, calculatePaymentSnapshot, calculatePortfolio, spendingByCategory,
   calculateProject, calculateService, calculateServiceSubtotal, convertMoney, crossRate, formatMoney, isFullyInvoiced, payableCurrencies,
   remainingIn, settleIn, shortPayPrompt, toMinorUnits, validateInvoiceCurrency, validateInvoiceLinks, validateInvoicePayment,
   validatePayment, validateService, withPairRate,
@@ -217,6 +217,29 @@ test('monthly reports keep each currency apart', () => {
   expect(inr[1]).toMatchObject({ income: 0, expenses: 0, savings_balance: 1_870_000, status: '–' })
   const aed = calculateMonthlyReport('2026-11', '2026-11', 'AED', 0, payments, expenses)
   expect(aed[0]).toMatchObject({ income: 100_000, expenses: 50_000, savings_balance: 50_000, status: 'On track' })
+})
+
+test('an account report carries each month into the next and ends at the account balance', () => {
+  const bank = { id: 'BNK-INR', currency: 'INR' as const, opening_balance: 10_000 }
+  const paid = (id: string, amount: number, date_received: string | null, extra: Partial<CalculatedPayment> = {}): CalculatedPayment =>
+    ({ ...receive(dual, 'INR', 2_570_000), id, amount, date_received, bank_account_id: bank.id, status: 'Received', ...extra })
+  const payments = [
+    paid('A', 50_000, '2026-10-05'), paid('B', 20_000, '2026-12-01'),
+    // A reversal takes the money out again; pending money and other accounts do not count.
+    paid('C', 5_000, '2026-12-02'), paid('D', -5_000, '2026-12-03'),
+    paid('E', 9_000, null, { status: 'Pending' }), paid('F', 7_000, '2026-12-04', { bank_account_id: 'BNK-2' }),
+  ]
+  const spent = [{ month: '2026-12', currency: 'INR' as const, business: 3_000, personal: 1_000, bank_account_id: bank.id }]
+  const report = accountReport([bank], payments, spent, [])
+  expect(report.months.map(row => [row.month, row.change, row.closing])).toEqual([['2026-10', 50_000, 60_000], ['2026-12', 16_000, 76_000]])
+  expect(report).toMatchObject({ opening: 10_000, received: 70_000, business: 3_000, personal: 1_000, balance: 76_000 })
+  expect(report.balance).toBe(bankLedger(bank, payments, spent, []).balance)
+  expect(accountReport([bank], [], [], [])).toMatchObject({ balance: 10_000, months: [] })
+  // A receipt without a date still counts in the balance, though in no month.
+  const undated = [...payments, paid('G', 4_000, null)], withUndated = accountReport([bank], undated, spent, [])
+  expect(withUndated).toMatchObject({ received: 74_000, balance: 80_000 })
+  expect(withUndated.months.at(-1)!.closing).toBe(80_000)
+  expect(withUndated.balance).toBe(bankLedger(bank, undated, spent, []).balance)
 })
 
 test('spending by category stays in one currency and adds up to all spending', () => {

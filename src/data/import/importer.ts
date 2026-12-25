@@ -1,6 +1,8 @@
 import { CURRENCIES, type Currency } from '../../domain/types'
-import { toMinorUnits } from '../../domain/money'
+import { bankLedger } from '../../domain/bankLedger'
+import { formatMoney, toMinorUnits } from '../../domain/money'
 import type { DbClient } from '../db'
+import { listCashExpenses } from '../repositories/cashExpenses'
 import { createRepositories } from '../repositories/index'
 import { describeRow } from './describe'
 import { LEGACY_SETTING_NAMES, SETTING_NAMES, sheetByKey, TEMPLATE_SHEETS, type SheetKey, type TemplateColumn } from './template'
@@ -38,6 +40,8 @@ export interface SheetCount {
 export interface ImportReport {
   counts: SheetCount[]
   issues: ImportIssue[]
+  /** What to know about account balances: an opening balance filled in, or an account that ends below zero. */
+  notes: string[]
 }
 
 type Clean = Record<string, string | number | string[] | null>
@@ -209,7 +213,7 @@ export async function importTables(db: DbClient, tables: RawTables, apply: boole
 
 async function runImport(db: DbClient, tables: RawTables): Promise<ImportReport> {
   const repos = createRepositories(db)
-  const issues: ImportIssue[] = []
+  const issues: ImportIssue[] = [], notes: string[] = []
   const counts = new Map<SheetKey, SheetCount>(TEMPLATE_SHEETS.map(sheet =>
     [sheet.key, { key: sheet.key, name: sheet.name, added: 0, existing: 0, skipped: 0, records: [] }]))
   // Keyed by the row itself: two sheets of the same kind can repeat a row number.
@@ -252,7 +256,15 @@ async function runImport(db: DbClient, tables: RawTables): Promise<ImportReport>
   const banks = new Map(bankRows.map(row => [key(row.code), { id: row.id, currency: row.currency }]))
   for (const { row, values } of entries.banks!) {
     const code = str(values.code)!
-    if (banks.has(key(code))) { count('banks', 'existing', row); continue }
+    if (banks.has(key(code))) {
+      // An account added before its opening balance was known would end below zero once the file's transfers go out.
+      const have = bankRows.find(item => key(item.code) === key(code)), opening = num(values.opening_balance)
+      if (have && have.opening_balance === 0 && opening) {
+        repos.bankAccounts.update(have.id, { opening_balance: opening })
+        notes.push(`${have.nickname || have.bank_name} had no opening balance in the app, so ${formatMoney(opening, have.currency)} from this file is used.`)
+      }
+      count('banks', 'existing', row); continue
+    }
     try {
       const currency = values.currency as Currency
       const id = repos.bankAccounts.create({
@@ -429,7 +441,7 @@ async function runImport(db: DbClient, tables: RawTables): Promise<ImportReport>
       repos.bankTransfers.create({
         transfer_date: values.date as string, from_bank_id: from!.id, to_bank_id: to!.id, sent_amount: sent,
         exchange_rate: same ? 1 : received! / sent, rate_source: 'manual', notes: str(values.notes),
-      })
+      }, { unchecked: true })
       count('transfers', 'added', row)
     } catch (failure) { problem('transfers', row, message(failure)) }
   }
@@ -484,11 +496,17 @@ async function runImport(db: DbClient, tables: RawTables): Promise<ImportReport>
     count('settings', 'added', row)
   }
 
+  const receipts = repos.payments.list(), spent = listCashExpenses(db), moved = repos.bankTransfers.list()
+  for (const account of repos.bankAccounts.list()) {
+    const { balance } = bankLedger(account, receipts, spent, moved)
+    if (balance < 0) notes.push(`${account.nickname || account.bank_name} ends below zero, at ${formatMoney(balance, account.currency)}. Check its opening balance and transfers.`)
+  }
+
   for (const sheet of counts.values()) {
     for (const row of tables[sheet.key] ?? []) {
       const outcome = outcomes.get(row)
       if (outcome) sheet.records.push({ row: row.row, ...describeRow(sheet.key, row, parseCell), ...outcome })
     }
   }
-  return { counts: [...counts.values()].filter(sheet => sheet.added + sheet.existing + sheet.skipped > 0), issues }
+  return { counts: [...counts.values()].filter(sheet => sheet.added + sheet.existing + sheet.skipped > 0), issues, notes }
 }

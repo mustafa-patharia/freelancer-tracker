@@ -5,12 +5,12 @@ import { Button, Separator } from 'heroui-native';
 import { Card, ListGroup } from '../components/surfaces';
 import { Text, View } from 'react-native';
 
-import { useAppData, useRefreshOnFocus } from '../lib/app-data';
+import { useAppData, useLiveData } from '../lib/app-data';
 import { useMoney } from '../lib/privacy';
 
 export default function ServicesScreen() {
   const formatMoney = useMoney();
-  const {repos}=useAppData(); useRefreshOnFocus();
+  const {repos}=useAppData(); useLiveData();
   const services=repos.services.list();
   return <ListScreen add={services.length>0&&{label:'Add Service',onPress:()=>router.push('/service')}}>
     {!services.length&&<EmptyState illustration="service" title="Your First Service" description="Set up recurring or ad hoc services and track billable hours." actionLabel="Add Service" onAction={()=>router.push('/service')} />}

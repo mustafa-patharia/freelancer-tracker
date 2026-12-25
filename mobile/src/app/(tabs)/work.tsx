@@ -2,34 +2,65 @@ import { AmountsToggle } from '../../components/AmountsToggle';
 import { useTabBarSpace } from '../../components/TabBarFade';
 import { SearchFilter } from '../../components/SearchFilter';
 import { EmptyState } from '../../components/EmptyState';
-import { useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { router } from 'expo-router';
 import { Button, PressableFeedback, Tabs } from 'heroui-native';
 import { Card } from '../../components/surfaces';
 import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { calculateInvoice, calculateProject, isFullyInvoiced, PROJECT_STATUSES, receivedSoFar } from '../../../../src/domain';
-import { useAppData,useRefreshOnFocus } from '../../lib/app-data';
+import type { ProjectRow, ServiceRow } from '../../../../src/data/types';
+import { calculateInvoice, calculateProject, type calculateService, isFullyInvoiced, PROJECT_STATUSES, receivedSoFar } from '../../../../src/domain';
+import { useAppData } from '../../lib/app-data';
+import { useBackgroundVersion } from '../../lib/live';
 import { applyFilters, optionsIn, type FilterGroup, type FilterValues } from '../../lib/filters';
 import { counted } from '../../lib/form';
 import { useAmountsHidden, useMoney } from '../../lib/privacy';
 
+// The cards are memoized, so typing or filtering draws only the ones that come and go.
+const ProjectCard=memo(function ProjectCard({project:p,calc,customer}:{project:ProjectRow;calc:ReturnType<typeof calculateProject>;customer?:string}){
+  const amountsHidden=useAmountsHidden();
+  const paid=receivedSoFar(calc,amountsHidden);
+  const pipeline=calc.counts_as==='Pipeline',complete=p.status==='Completed';
+  // Gunmetal is work in hand, violet is work that may come, lime is done, grey is off the table.
+  const active=p.status==='In Progress';
+  const bg=active?'bg-ink-500':complete?'bg-tint-lime':pipeline?'bg-tint-violet':'bg-tint-neutral-strong',fg=active?'text-snow-500':complete?'text-on-lime':pipeline?'text-on-violet':'text-foreground';
+  const muted=active?'text-silver-300':'text-tint-muted';
+  return <PressableFeedback onPress={()=>router.push({pathname:'/project-detail',params:{id:p.id}})} accessibilityRole="button" accessibilityLabel={[p.name,p.status,customer,paid.amount+' '+paid.rest].filter(Boolean).join(', ')}>
+    <Card className={bg+' p-5 gap-3'}><Card.Body className="gap-2">
+      <Text className={'font-medium text-xs '+(active?'text-silver-300':complete?'text-gain':pipeline?'text-violet-900 dark:text-violet-200':'text-tint-muted')}>{p.status}</Text>
+      <Text className={'text-xl font-display '+fg}>{p.name}</Text>
+      <Text className={'font-normal '+muted} numberOfLines={1}>{customer}</Text>
+      <Text className={'font-normal text-sm '+muted} numberOfLines={1} adjustsFontSizeToFit><Text className={'font-semibold text-base '+fg}>{paid.amount}</Text>{paid.rest&&' '+paid.rest}</Text>
+    </Card.Body></Card>
+  </PressableFeedback>
+});
+
+const ServiceCard=memo(function ServiceCard({service:s,calc,billed,customer}:{service:ServiceRow;calc:ReturnType<typeof calculateService>;billed:boolean;customer?:string}){
+  const formatMoney=useMoney();
+  const on=billed?'text-on-violet':'text-on-orange';
+  return <PressableFeedback onPress={()=>router.push({pathname:'/service-detail',params:{id:s.id}})} accessibilityRole="button" accessibilityLabel={[s.description,customer,billed?'Billed':'Unbilled',calc.amount==null?'Not priced':formatMoney(calc.amount,s.currency)].filter(Boolean).join(', ')}><Card className={(billed?'bg-tint-violet':'bg-tint-orange')+' p-5'}><Card.Body className="gap-2"><View className="flex-row justify-between"><Text className={'font-medium text-xs '+on}>{s.service_month}</Text><Text className={'font-medium text-xs '+on}>{billed?'Billed':'Unbilled'}</Text></View><Text className={'font-display text-xl '+on}>{s.description}</Text><Text className={'font-normal '+on}>{customer}</Text><View className="flex-row justify-between items-center"><Text className={'font-semibold '+on}>{calc.amount==null?'Not priced':formatMoney(calc.amount,s.currency)}</Text><Text className={'font-normal '+on}>{calc.hours_utilized??0} h used</Text></View></Card.Body></Card></PressableFeedback>;
+});
+
 export default function WorkScreen(){
-  const formatMoney = useMoney(), amountsHidden = useAmountsHidden();
   const tabBarSpace=useTabBarSpace();
-  const {repos}=useAppData();useRefreshOnFocus();
+  const {repos}=useAppData(),version=useBackgroundVersion();
   const [section,setSection]=useState('Projects'),[status,setStatus]=useState('All'),[query,setQuery]=useState('');
   const [chosen,setChosen]=useState<Record<string,FilterValues>>({});
-  const projects=repos.projects.list(),services=repos.services.list(),payments=repos.payments.list(),invoices=repos.invoices.list();
-  const calculated=services.map(s=>({id:s.id,currency:s.currency,amount:repos.services.calculate(s.id).amount}));
-  const invoiceCalcs=invoices.map(invoice=>({invoice,calculation:calculateInvoice(invoice,payments,calculated)}));
-  const customers=repos.customers.list(),names=new Map(customers.map(c=>[c.id,c.client_name]));
+  // Read again when something is saved, not on every letter typed or filter tapped.
+  const {projects,services,invoices,invoiceCalcs,names,projectCalcs,serviceCalcs,categories}=useMemo(()=>{
+    const projects=repos.projects.list(),services=repos.services.list(),payments=repos.payments.list(),invoices=repos.invoices.list();
+    const serviceCalcs=new Map(services.map(s=>[s.id,repos.services.calculate(s.id)]));
+    const calculated=services.map(s=>({id:s.id,currency:s.currency,amount:serviceCalcs.get(s.id)!.amount}));
+    const invoiceCalcs=invoices.map(invoice=>({invoice,calculation:calculateInvoice(invoice,payments,calculated)}));
+    return {projects,services,invoices,invoiceCalcs,serviceCalcs,version,
+      names:new Map(repos.customers.list().map(c=>[c.id,c.client_name])),
+      projectCalcs:new Map(projects.map(p=>[p.id,calculateProject(p,invoiceCalcs,payments)])),
+      categories:new Map(repos.categories.list().map(c=>[c.id,c.name]))};
+  },[repos,version]);
   const customerOptions=(rows:{customer_id:string}[])=>optionsIn(rows.map(row=>row.customer_id),id=>names.get(id)??'Customer');
   const matches=(name:string,id:string)=>(name+' '+(names.get(id)??'')).toLowerCase().includes(query.trim().toLowerCase());
   const billed=(id:string)=>invoices.some(i=>i.service_ids.includes(id));
-  const projectCalcs=new Map(projects.map(p=>[p.id,calculateProject(p,invoiceCalcs,payments)]));
   const projectPaid=(id:string)=>{const calc=projectCalcs.get(id)!;return calc.expected!=null&&calc.expected>0&&calc.balance===0?'Paid':calc.received>0?'Partially Paid':'Unpaid';};
-  const categories=new Map(repos.categories.list().map(c=>[c.id,c.name]));
   const servicePaid=(id:string)=>invoiceCalcs.some(({invoice,calculation})=>invoice.service_ids.includes(id)&&calculation.status==='PAID')?'Paid':'Unpaid';
   const choices=(...values:string[])=>values.map(value=>({value,label:value}));
   const projectGroups:FilterGroup<typeof projects[number]>[]=[
@@ -64,28 +95,10 @@ export default function WorkScreen(){
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2">{filters.map(v=><Button key={v} size="sm" variant="outline" accessibilityState={{selected:v===status}} className={v===status?'bg-accent border-accent':undefined} onPress={()=>setStatus(v)}><Button.Label className={v===status?'text-accent-foreground':'text-foreground'}>{v} {count(v)}</Button.Label></Button>)}</ScrollView>
       {section==='Projects'?<>
         {projectRows.length===0&&<EmptyState illustration={projects.length?'search':'project'} title={projects.length?'No Matching Projects':'Your First Project'} description={projects.length?'Try a different search or filter.':'Add a project to track quotations, invoices and expenses.'} actionVariant={projects.length?'outline':'primary'} actionLabel={projects.length?'Clear Filters':'Add Project'} onAction={()=>{if(projects.length){clear();}else router.push('/project');}}/>}
-        {projectRows.map(p=>{
-          const calc=projectCalcs.get(p.id)!,paid=receivedSoFar(calc,amountsHidden);
-          const pipeline=calc.counts_as==='Pipeline',complete=p.status==='Completed';
-          // Gunmetal is work in hand, violet is work that may come, lime is done, grey is off the table.
-          const active=p.status==='In Progress';
-          const bg=active?'bg-ink-500':complete?'bg-tint-lime':pipeline?'bg-tint-violet':'bg-tint-neutral-strong',fg=active?'text-snow-500':complete?'text-on-lime':pipeline?'text-on-violet':'text-foreground';
-          const muted=active?'text-silver-300':'text-tint-muted';
-          return <PressableFeedback key={p.id} onPress={()=>router.push({pathname:'/project-detail',params:{id:p.id}})} accessibilityRole="button" accessibilityLabel={[p.name,p.status,names.get(p.customer_id),paid.amount+' '+paid.rest].filter(Boolean).join(', ')}>
-            <Card className={bg+' p-5 gap-3'}><Card.Body className="gap-2">
-              <Text className={'font-medium text-xs '+(active?'text-silver-300':complete?'text-gain':pipeline?'text-violet-900 dark:text-violet-200':'text-tint-muted')}>{p.status}</Text>
-              <Text className={'text-xl font-display '+fg}>{p.name}</Text>
-              <Text className={'font-normal '+muted} numberOfLines={1}>{names.get(p.customer_id)}</Text>
-              <Text className={'font-normal text-sm '+muted} numberOfLines={1} adjustsFontSizeToFit><Text className={'font-semibold text-base '+fg}>{paid.amount}</Text>{paid.rest&&' '+paid.rest}</Text>
-            </Card.Body></Card>
-          </PressableFeedback>
-        })}
+        {projectRows.map(p=><ProjectCard key={p.id} project={p} calc={projectCalcs.get(p.id)!} customer={names.get(p.customer_id)}/>)}
       </>:<>
         {serviceRows.length===0&&<EmptyState illustration={services.length?'search':'service'} title={services.length?'No Matching Services':'Your First Service'} description={services.length?'Try a different search or filter.':'Track recurring work and log billable hours.'} actionVariant={services.length?'outline':'primary'} actionLabel={services.length?'Clear Filters':'Add Service'} onAction={()=>{if(services.length){clear();}else router.push('/service');}}/>}
-        {serviceRows.map(s=>{
-          const calc=repos.services.calculate(s.id),on=billed(s.id)?'text-on-violet':'text-on-orange';
-          return <PressableFeedback key={s.id} onPress={()=>router.push({pathname:'/service-detail',params:{id:s.id}})} accessibilityRole="button" accessibilityLabel={[s.description,names.get(s.customer_id),billed(s.id)?'Billed':'Unbilled',calc.amount==null?'Not priced':formatMoney(calc.amount,s.currency)].filter(Boolean).join(', ')}><Card className={(billed(s.id)?'bg-tint-violet':'bg-tint-orange')+' p-5'}><Card.Body className="gap-2"><View className="flex-row justify-between"><Text className={'font-medium text-xs '+on}>{s.service_month}</Text><Text className={'font-medium text-xs '+on}>{billed(s.id)?'Billed':'Unbilled'}</Text></View><Text className={'font-display text-xl '+on}>{s.description}</Text><Text className={'font-normal '+on}>{names.get(s.customer_id)}</Text><View className="flex-row justify-between items-center"><Text className={'font-semibold '+on}>{calc.amount==null?'Not priced':formatMoney(calc.amount,s.currency)}</Text><Text className={'font-normal '+on}>{calc.hours_utilized??0} h used</Text></View></Card.Body></Card></PressableFeedback>;
-        })}
+        {serviceRows.map(s=><ServiceCard key={s.id} service={s} calc={serviceCalcs.get(s.id)!} billed={billed(s.id)} customer={names.get(s.customer_id)}/>)}
       </>}
     </ScrollView>
   </SafeAreaView>;

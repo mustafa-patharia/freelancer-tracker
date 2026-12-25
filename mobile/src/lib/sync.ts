@@ -3,7 +3,6 @@ import { AppState } from 'react-native';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { DbClient } from '../../../src/data/db';
 import { firstSync, forgetSync, getSyncState, pendingCount, planFirstSync, projectUrl, publishableKey, setSyncState, syncNow } from '../../../src/data/sync';
-import { refreshOpenScreens } from './app-data';
 import { checkProject, connect, explain, remoteStore } from './supabase';
 
 /** `choose`: this phone and the online copy hold different records, and the person decides what happens. */
@@ -52,6 +51,7 @@ export async function signIn(db: DbClient, email: string, password: string) {
   const { data, error } = await clientFor(db).auth.signInWithPassword(credentials(email, password));
   if (error) throw explain(error);
   setSyncState(db, 'email', data.user.email ?? email.trim());
+  update({});
 }
 /** Resolves to false when Supabase wants the email address confirmed first. */
 export async function createAccount(db: DbClient, email: string, password: string): Promise<boolean> {
@@ -60,6 +60,7 @@ export async function createAccount(db: DbClient, email: string, password: strin
   if (data.user?.identities?.length === 0) throw new Error('This email already has an account. Sign in instead.');
   if (!data.session) return false;
   setSyncState(db, 'email', data.user?.email ?? email.trim());
+  update({});
   return true;
 }
 
@@ -90,12 +91,18 @@ export function runSync(db: DbClient, answer?: 'merge' | 'receive'): Promise<voi
         setSyncState(db, 'joined', '1');
       }
       update({ choose: false, notes: [...status.notes, ...result.notes].slice(-20) });
-      if (result.received) refreshOpenScreens();
     } catch (failure) {
       update({ error: explain(failure).message });
     } finally { update({ busy: false }); running = undefined; }
   })();
   return running;
+}
+/** Ends syncing for good before the app is emptied, so a run already under way can't bring old records back afterwards. */
+export async function stopSync(db: DbClient) {
+  await running;
+  if (readConnection(db).url) await disconnect(db);
+  await running;
+  update(IDLE);
 }
 export function clearNotes() { update({ notes: [] }); }
 

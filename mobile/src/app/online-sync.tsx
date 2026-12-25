@@ -1,21 +1,22 @@
 import { useEffect, useState } from 'react';
 import { Button, Label, TextField } from 'heroui-native';
 import { Alert, Card } from '../components/surfaces';
-import { Alert as NativeAlert, Share, Text, View } from 'react-native';
+import { Share, Text, View } from 'react-native';
 import { SETUP_SQL } from '../../../src/data/sync';
 import { FormScroll } from '../components/FormScroll';
 import { Input } from '../components/inputs';
 import { SiteLink } from '../components/SiteLink';
-import { useAppData, useRefreshOnFocus } from '../lib/app-data';
+import { useAppData, useLiveData } from '../lib/app-data';
 import { counted, useForm } from '../lib/form';
 import { clearNotes, createAccount, disconnect, readConnection, runSync, saveProject, signIn, useSyncStatus } from '../lib/sync';
+import { showPopUp } from '../lib/pop-up';
 
 const when = (iso: string | null) => iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }) : 'Not yet';
 
 /** One step at a time: the project, then signing in, then the sync itself. */
 export default function OnlineSyncScreen() {
   const { db } = useAppData();
-  const refresh = useRefreshOnFocus();
+  const refresh = useLiveData();
   const status = useSyncStatus();
   const form = useForm({ project: '', key: '', email: '', password: '' });
   const [confirm, setConfirm] = useState(false);
@@ -72,9 +73,9 @@ export default function OnlineSyncScreen() {
     </>}
     {step === 'sync' && (status.choose ? <>
       <Button isDisabled={status.busy} onPress={() => void start('merge')}>Keep Both</Button>
-      <Button variant="outline" isDisabled={status.busy} onPress={() => NativeAlert.alert('Replace This Phone’s Records?', 'Everything on this phone is replaced by the online copy. Export a backup first if you may need it.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Replace', style: 'destructive', onPress: () => void start('receive') }])}>Use Online Copy</Button>
+      <Button variant="outline" isDisabled={status.busy} onPress={() => showPopUp('Replace This Phone’s Records?', 'Everything on this phone is replaced by the online copy. Export a backup first if you may need it.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Replace', style: 'final', onPress: () => void start('receive') }])}>Use Online Copy</Button>
     </> : <Button isDisabled={status.busy} onPress={() => void start()}>{status.busy ? 'Syncing…' : 'Sync Now'}</Button>)}
-    {step === 'sync' && <Button variant="ghost" isDisabled={form.busy || status.busy} onPress={() => NativeAlert.alert('Disconnect This Phone?', 'Your records stay on this phone and online. They stop updating each other.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Disconnect', style: 'destructive', onPress: leave }])}>Disconnect</Button>}
+    {step === 'sync' && <Button variant="ghost" isDisabled={form.busy || status.busy} onPress={() => showPopUp('Disconnect This Phone?', 'Your records stay on this phone and online. They stop updating each other.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Disconnect', style: 'destructive', onPress: leave }])}>Disconnect</Button>}
   </FormScroll>;
 }
 

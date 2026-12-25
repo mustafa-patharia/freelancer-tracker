@@ -40,3 +40,47 @@ export function bankLedger(bank: LedgerBank, payments: readonly CalculatedPaymen
   const outgoing = transfers.filter(t => t.from_bank_id === bank.id).reduce((sum, t) => sum + t.sent_amount, 0)
   return { received, spent, incoming, outgoing, balance: bank.opening_balance + received - spent + incoming - outgoing }
 }
+
+/** What an account would be short of after `out` more leaves it. A change that takes nothing more out is never short, even in an account already below zero. */
+export const shortOf = (balance: MinorUnits, out: MinorUnits) => out > 0 ? Math.max(0, out - balance) : 0
+
+/**
+ * Money in one account, or in several of the same currency together, from the opening balance to now, in total and by month.
+ * Each month closes where the next one starts, so the last closing balance is always the current balance.
+ * Together, a transfer between two of the accounts is left out: no money came in or went out.
+ * Months without any movement are left out.
+ */
+export function accountReport(banks: readonly LedgerBank[], payments: readonly CalculatedPayment[],
+  expenses: readonly LedgerExpense[], transfers: readonly LedgerTransfer[]) {
+  const ids = new Set(banks.map(bank => bank.id)), opening = banks.reduce((sum, bank) => sum + bank.opening_balance, 0)
+  if (new Set(banks.map(bank => bank.currency)).size > 1) throw new Error('Accounts in different currencies cannot be added together.')
+  const empty = () => ({ received: 0, business: 0, personal: 0, incoming: 0, outgoing: 0 })
+  type Movement = ReturnType<typeof empty>
+  const byMonth = new Map<string, Movement>(), total = empty()
+  // An old record may lack its date. The money is in the balance, but in no month.
+  let undated = 0
+  const add = (month: string, part: Partial<Movement>) => {
+    const row = byMonth.get(month) ?? empty()
+    for (const [key, amount] of Object.entries(part) as [keyof Movement, MinorUnits][]) { row[key] += amount; total[key] += amount }
+    byMonth.set(month, row)
+  }
+  for (const row of payments) {
+    if (!ids.has(row.bank_account_id) || row.status !== 'Received') continue
+    if (row.date_received) add(row.date_received.slice(0, 7), { received: row.amount })
+    else undated += row.amount
+  }
+  for (const row of expenses) if (row.bank_account_id && ids.has(row.bank_account_id)) add(row.month, { business: row.business, personal: row.personal })
+  for (const row of transfers) {
+    const month = row.transfer_date.slice(0, 7), into = ids.has(row.to_bank_id), from = ids.has(row.from_bank_id)
+    if (into && !from) add(month, { incoming: row.received_amount })
+    if (from && !into) add(month, { outgoing: row.sent_amount })
+  }
+  const change = (row: Movement) => row.received + row.incoming - row.business - row.personal - row.outgoing
+  total.received += undated
+  let closing = opening + undated
+  const months = [...byMonth].sort(([a], [b]) => a.localeCompare(b)).map(([month, row]) => {
+    closing += change(row)
+    return { month, ...row, change: change(row), closing }
+  }).filter(({ received, business, personal, incoming, outgoing }) => received || business || personal || incoming || outgoing)
+  return { opening, ...total, balance: closing, months }
+}

@@ -28,6 +28,7 @@ export function ImportComplete({ report, fileName, error, busy, onChooseAnother 
     <ScrollView className="flex-1" contentContainerClassName="px-5 pt-4 gap-5" showsVerticalScrollIndicator={false}>
       <Animated.View entering={ZoomIn.duration(350)}><Illustration short xml={added ? importedArt.xml : emptyArt.search.xml}/></Animated.View>
       <Heading title={added ? 'Import Complete' : 'Nothing New to Add'} text={text}/>
+      {report.notes.length > 0 && <Alert status="warning"><Alert.Content><Alert.Title>Account Balances</Alert.Title><Alert.Description>{report.notes.join('\n')}</Alert.Description></Alert.Content></Alert>}
       {issues.length > 0 && <ListGroup><ListGroup.Item onPress={() => open('Rows to Check', issues.map(issue => ({ row: issue.row, title: issue.sheet, detail: '', status: 'skipped', message: issue.message })))}>
         <ListGroup.ItemContent><ListGroup.ItemTitle>{plural(issues.length, 'Row to Check', 'Rows to Check')}</ListGroup.ItemTitle><ListGroup.ItemDescription>See why, fix the spreadsheet and import it again</ListGroup.ItemDescription></ListGroup.ItemContent><ListGroup.ItemSuffix/>
       </ListGroup.Item></ListGroup>}

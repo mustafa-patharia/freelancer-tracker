@@ -5,7 +5,7 @@ import type Animated from 'react-native-reanimated';
 import { useAnimatedRef } from 'react-native-reanimated';
 import { SvgXml } from 'react-native-svg';
 import Sortable from 'react-native-sortables';
-import { useAppData, useRefreshOnFocus } from '../lib/app-data';
+import { useAppData, useLiveData } from '../lib/app-data';
 import { useForm } from '../lib/form';
 import { icons } from '../lib/icons';
 import { EmptyState } from './EmptyState';
@@ -14,7 +14,7 @@ import { Alert, Card } from './surfaces';
 
 /** One list of categories. Tap a category to edit it, or hold it and drag it to a new place. Screen readers get Move Up and Move Down. */
 export function CategoryList({ list, form: path, hint }: { list: 'categories' | 'expenseCategories'; form: '/category' | '/expense-category'; hint: string }) {
-  const { repos } = useAppData(), refresh = useRefreshOnFocus(), form = useForm({}), scroll = useAnimatedRef<Animated.ScrollView>();
+  const { repos } = useAppData(), refresh = useLiveData(), form = useForm({}), scroll = useAnimatedRef<Animated.ScrollView>();
   const repo = repos[list], rows = repo.list();
   const add = () => router.push(path), edit = (id: string) => router.push({ pathname: path, params: { id } });
   const save = (change: () => Promise<void>) => void form.submit(async () => { await change(); refresh(); });

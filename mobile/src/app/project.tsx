@@ -1,19 +1,21 @@
 import { useCallback, useRef, useState } from 'react';
+import { Dropdown } from '../components/Dropdown';
 import { FormScroll } from '../components/FormScroll';
 import { Input } from '../components/inputs';
 import MoneyField from '../components/MoneyField';
 import DateField from '../components/DateField';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { Button, Label, LinkButton, Select, TextField } from 'heroui-native';
+import { Button, Label, LinkButton, TextField } from 'heroui-native';
 import { Alert, Card } from '../components/surfaces';
-import { ScrollView, View, Text } from 'react-native';
-import { CURRENCY_INFO, CURRENCIES, PROJECT_STATUSES, formatMoney, type Currency, type ProjectStatus } from '../../../src/domain';
+import { Text } from 'react-native';
+import { PROJECT_STATUSES, formatMoney, type Currency, type ProjectStatus } from '../../../src/domain';
 import { getHomeCurrency } from '../../../src/data/repositories/settings';
+import { currencyOptions, startCurrency } from '../lib/accounts';
 import { useAppData } from '../lib/app-data';
-import { amountMinor, selectedOption, today, useForm } from '../lib/form';
+import { amountMinor, today, useForm } from '../lib/form';
 export default function ProjectScreen() {
   const {id}=useLocalSearchParams<{id?:string}>();const {repos,db}=useAppData();const row=id?repos.projects.getById(id):null;
-  const form=useForm({name:row?.name??'',start:row?.start_date??today(),status:row?.status??'In Progress',customer:row?.customer_id??'',category:row?.category_id??'',currency:row?.contract_currency??getHomeCurrency(db),pricing:row?(row.fixed_fee!=null?'Fixed Fee':'Hourly'):'Fixed Fee',fee:row?.fixed_fee==null?'':String(row.fixed_fee/100),hours:row?.agreed_hours==null?'':String(row.agreed_hours),rate:row?.rate_per_hour==null?'':String(row.rate_per_hour/100)});
+  const form=useForm({name:row?.name??'',start:row?.start_date??today(),status:row?.status??'In Progress',customer:row?.customer_id??'',category:row?.category_id??'',currency:row?.contract_currency??startCurrency(repos.bankAccounts.list(),getHomeCurrency(db)),pricing:row?(row.fixed_fee!=null?'Fixed Fee':'Hourly'):'Fixed Fee',fee:row?.fixed_fee==null?'':String(row.fixed_fee/100),hours:row?.agreed_hours==null?'':String(row.agreed_hours),rate:row?.rate_per_hour==null?'':String(row.rate_per_hour/100)});
   const {values,change,busy,submit}=form;
   const [customers,setCustomers]=useState(()=>repos.customers.list());
   const beforeAdd=useRef<Set<string>|null>(null);
@@ -34,7 +36,7 @@ export default function ProjectScreen() {
     {key:'customer',label:'Customer',options:customers.map(item=>({value:item.id,label:item.client_name}))},
     {key:'category',label:'Category (optional)',options:[{value:'',label:'No Category'},...repos.categories.list().map(item=>({value:item.id,label:item.name}))]},
     {key:'status',label:'Status',options:PROJECT_STATUSES.map(value=>({value,label:value}))},
-    {key:'currency',label:'Contract Currency',options:CURRENCIES.map(value=>({value,label:CURRENCY_INFO[value].symbol+' '+value}))},
+    {key:'currency',label:'Contract Currency',options:currencyOptions(repos.bankAccounts.list(),row?.contract_currency,values.currency)},
     {key:'pricing',label:'Pricing',options:['Fixed Fee','Hourly'].map(value=>({value,label:value}))},
   ] as const;
   let preview='—';
@@ -44,9 +46,9 @@ export default function ProjectScreen() {
     <Card><Card.Body className="gap-4">
       <TextField isRequired><Label>Project Name</Label><Input value={values.name} onChangeText={v=>change('name',v)}/></TextField>
       <DateField label="Start Date" value={values.start} onChange={v=>change('start',v)} optional/>
-      {selects.map(({key,label,options})=><View key={key} className="gap-2"><View className="flex-row items-center justify-between"><Label>{label}</Label>{key==='customer'&&<LinkButton size="sm" hitSlop={8} onPress={addCustomer}><LinkButton.Label className="text-foreground">+ Add Customer</LinkButton.Label></LinkButton>}</View><Select isDisabled={key==='customer'&&!customers.length} value={selectedOption(options,values[key])} onValueChange={option=>{if(option&&!Array.isArray(option))change(key,option.value as never);}} presentation="dialog">
-        <Select.Trigger className="w-full min-h-12"><Select.Value placeholder={key==='customer'&&!customers.length?'No customers yet':label}/><Select.TriggerIndicator/></Select.Trigger><Select.Portal><Select.Overlay/><Select.Content presentation="dialog"><Select.ListLabel>{label}</Select.ListLabel><ScrollView style={{maxHeight:320}}>{options.map(option=><Select.Item key={option.value} {...option}/>)}</ScrollView></Select.Content></Select.Portal>
-      </Select></View>)}
+      {selects.map(({key,label,options})=><Dropdown key={key} label={label} options={options} value={values[key]} onChange={value=>change(key,value as never)}
+        disabled={key==='customer'&&!customers.length} placeholder={key==='customer'&&!customers.length?'No customers yet':label}
+        action={key==='customer'&&<LinkButton size="sm" hitSlop={8} onPress={addCustomer}><LinkButton.Label className="text-foreground">+ Add Customer</LinkButton.Label></LinkButton>}/>)}
       <TextField><Label>Agreed Hours</Label><Input keyboardType="decimal-pad" value={values.hours} onChangeText={v=>change('hours',v)}/></TextField>
       {values.pricing==='Fixed Fee'?<MoneyField label="Fixed Quoted Fee" currency={values.currency as Currency} value={values.fee} onChange={v=>change('fee',v)}/>:<MoneyField label="Rate Per Hour" currency={values.currency as Currency} value={values.rate} onChange={v=>change('rate',v)}/>}
       <Text className="font-normal text-foreground">Quoted Fee: {preview}</Text>
