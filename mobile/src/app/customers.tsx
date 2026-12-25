@@ -1,16 +1,17 @@
 import { EmptyState } from '../components/EmptyState';
+import { ListScreen } from '../components/ListScreen';
 import { router } from 'expo-router';
-import { Button, ListGroup, Separator } from 'heroui-native';
-import { ScrollView, View } from 'react-native';
-import { useAppData, useRefreshOnFocus } from '../lib/app-data';
+import { Separator } from 'heroui-native';
+import { ListGroup } from '../components/surfaces';
+import { View } from 'react-native';
+import { useAppData, useLiveData } from '../lib/app-data';
 
 export default function CustomersScreen() {
-  const { repos } = useAppData(); useRefreshOnFocus();
+  const { repos } = useAppData(); useLiveData();
   const rows = repos.customers.list();
-  return <ScrollView className="flex-1 bg-background" contentContainerClassName="p-5 gap-4 pb-8">
-    {(rows.length>0)&&<Button onPress={() => router.push('/customer')}>Add customer</Button>}
-    {!rows.length ? <EmptyState illustration="customer" title="Your first customer" description="Keep billing and contact details together for future projects." icon="customers" tone="violet" actionLabel="Add customer" onAction={()=>router.push('/customer')} /> : <ListGroup>{rows.map((row,index) => <View key={row.id}>{index > 0 && <Separator/>}<ListGroup.Item onPress={() => router.push({pathname:'/customer',params:{id:row.id}})}>
+  return <ListScreen add={rows.length>0&&{label:'Add Customer',onPress:() => router.push('/customer')}}>
+    {!rows.length ? <EmptyState illustration="customer" title="Your First Customer" description="Keep billing and contact details together for future projects." actionLabel="Add Customer" onAction={()=>router.push('/customer')} /> : <ListGroup>{rows.map((row,index) => <View key={row.id}>{index > 0 && <Separator/>}<ListGroup.Item onPress={() => router.push({pathname:'/customer',params:{id:row.id}})}>
       <ListGroup.ItemContent><ListGroup.ItemTitle>{row.client_name}</ListGroup.ItemTitle><ListGroup.ItemDescription>{row.billing_email || row.code}</ListGroup.ItemDescription></ListGroup.ItemContent><ListGroup.ItemSuffix/>
     </ListGroup.Item></View>)}</ListGroup>}
-  </ScrollView>;
+  </ListScreen>;
 }

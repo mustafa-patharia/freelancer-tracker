@@ -2,18 +2,22 @@ import { openDatabaseSync } from 'expo-sqlite';
 import type { DbClient, DbExecutor, DbQueryResult, SqlRow, SqlValue } from '../../../src/data/db';
 import { runMigrations } from '../../../src/data/migrations';
 import { createRepositories } from '../../../src/data/repositories';
+import { changesData, dataChanged } from './live';
 
 // Runs the shared repositories and migrations on expo-sqlite.
 export function openMobileDatabase(name = 'freelancer_tracker.sqlite'): DbClient {
   const sqlite = openDatabaseSync(name, { useNewConnection: true });
   sqlite.execSync('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
 
+  // Screens hear about a change only once it is saved, so a rolled back one is never shown.
+  let active = false, changed = false;
   function execute<Row extends object = SqlRow>(query: string, params: SqlValue[] = []): DbQueryResult<Row> {
     const statement = sqlite.prepareSync(query);
     try {
       const columns = statement.getColumnNamesSync();
       const result = statement.executeSync<Row>(params);
       const rows = columns.length > 0 ? result.getAllSync() : [];
+      if (!columns.length && changesData(query, result.changes)) { if (active) changed = true; else dataChanged(); }
       return {
         rows: { _array: rows, length: rows.length, item: index => rows[index] },
         rowsAffected: columns.length ? 0 : result.changes,
@@ -29,7 +33,6 @@ export function openMobileDatabase(name = 'freelancer_tracker.sqlite'): DbClient
     executeAsync: async (query, params) => execute(query, params),
   };
   let queue: Promise<unknown> = Promise.resolve();
-  let active = false;
   function outside<Row extends object = SqlRow>(query: string, params?: SqlValue[]): DbQueryResult<Row> {
     if (active) throw new Error('Database transaction in progress.');
     return execute<Row>(query, params);
@@ -44,9 +47,11 @@ export function openMobileDatabase(name = 'freelancer_tracker.sqlite'): DbClient
       const task = queue.then(async () => {
         sqlite.execSync('BEGIN IMMEDIATE');
         active = true;
+        changed = false;
         try {
           const result = await callback(executor);
           sqlite.execSync('COMMIT');
+          if (changed) dataChanged();
           return result;
         } catch (error) {
           if (sqlite.isInTransactionSync()) sqlite.execSync('ROLLBACK');

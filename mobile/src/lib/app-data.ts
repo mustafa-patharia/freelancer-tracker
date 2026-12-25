@@ -1,6 +1,6 @@
-import { createContext, useCallback, useContext, useState } from 'react';
-import { useFocusEffect } from 'expo-router';
+import { createContext, useContext } from 'react';
 import type { initializeDatabase } from './database';
+import { dataChanged, useDataVersion } from './live';
 
 export type AppData = Awaited<ReturnType<typeof initializeDatabase>>;
 export const DataContext = createContext<AppData | null>(null);
@@ -11,10 +11,8 @@ export function useAppData(): AppData {
   return data;
 }
 
-/** Screens read committed rows again whenever they regain focus. */
-export function useRefreshOnFocus() {
-  const [, setVersion] = useState(0);
-  const refresh = useCallback(() => setVersion(version => version + 1), []);
-  useFocusEffect(refresh);
-  return refresh;
+/** The screen reads its records again whenever something is saved, here or by sync. Returns a way to ask for it by hand. */
+export function useLiveData() {
+  useDataVersion();
+  return dataChanged;
 }

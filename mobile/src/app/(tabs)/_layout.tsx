@@ -1,10 +1,16 @@
-import { router } from 'expo-router';
+import { createRef, useState } from 'react';
+import { BlurTargetView } from 'expo-blur';
+import { Redirect, router } from 'expo-router';
 import { Tabs as RouterTabs } from 'expo-router/js-tabs';
-import { Button, Tabs, useThemeColor } from 'heroui-native';
+import { Tabs, useThemeColor } from 'heroui-native';
 import { View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 import { SvgXml } from 'react-native-svg';
+import { AddButton } from '../../components/AddButton';
+import { TabBarFade, type BlurTarget } from '../../components/TabBarFade';
 import { icons } from '../../lib/icons';
+import { useAppData } from '../../lib/app-data';
+import { needsOnboarding } from '../../lib/onboarding';
 
 const destinations = [
   { name: 'index', label: 'Home', icon: 'home' },
@@ -14,19 +20,25 @@ const destinations = [
 ] as const;
 
 export default function TabLayout() {
-  const [background,ink]=useThemeColor(['background','foreground']);
-  const onInk=String(useCSSVariable('--color-silver-300'));
+  const background=String(useThemeColor('background'));
+  const [ink,onInk]=useCSSVariable(['--color-ink-500','--color-silver-300']).map(String);
+  const data=useAppData();
+  // Android blurs a named view, so each tab's content is its own target. It blurs only what is inside, so the background goes inside too.
+  const [targets]=useState(()=>Object.fromEntries(destinations.map(item=>[item.name,createRef()])) as Record<string,BlurTarget>);
+  if(needsOnboarding(data))return <Redirect href="/onboarding"/>;
   return <RouterTabs
     screenOptions={{ headerShown:false, sceneStyle:{backgroundColor:background} }}
+    screenLayout={({route,children})=><BlurTargetView ref={targets[route.name]} style={{flex:1}}><View style={{flex:1,backgroundColor:background}}>{children}</View></BlurTargetView>}
     tabBar={({state,emitter,navigateToTab,insets}) => (
-      <View className="bg-background px-5 pt-2 flex-row items-center gap-3" style={{paddingBottom:Math.max(insets.bottom,12)}}>
+      <View pointerEvents="box-none" className="absolute inset-x-0 bottom-0 px-5 pt-2 flex-row items-center gap-3" style={{paddingBottom:Math.max(insets.bottom,12)}}>
+        <TabBarFade target={targets[state.routes[state.index].name]}/>
         <Tabs className="flex-1" value={state.routes[state.index].name} onValueChange={name=>{
           const route=state.routes.find(item=>item.name===name);
           if(!route)return;
           const event=emitter.emit({type:'tabPress',target:route.key,canPreventDefault:true});
           if(!event.defaultPrevented)navigateToTab(route.key);
         }}>
-          <Tabs.List className="self-stretch bg-ink-500 rounded-full p-1 gap-0 overflow-hidden">
+          <Tabs.List className="self-stretch bg-ink-500 rounded-full p-1 gap-0 overflow-hidden dark:border dark:border-ink-400">
             <Tabs.Indicator className="bg-lime-500 rounded-full shadow-none" animation={{translateX:{type:'spring',config:{stiffness:500,damping:45,mass:1,overshootClamping:true}}}}/>
             {destinations.map(item=>{
               const active=state.routes[state.index].name===item.name;
@@ -37,9 +49,7 @@ export default function TabLayout() {
             })}
           </Tabs.List>
         </Tabs>
-        <Button isIconOnly size="lg" className="rounded-full border border-ink-500" accessibilityLabel="Quick add" onPress={()=>router.push('/quick-add')}>
-          <SvgXml xml={icons.plus.replace(/black/g,ink)} width={23} height={23}/>
-        </Button>
+        <AddButton label="Quick Add" onPress={()=>router.push('/quick-add')}/>
       </View>
     )}
   >

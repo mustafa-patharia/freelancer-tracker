@@ -1,0 +1,19 @@
+import { Menu, PressableFeedback, useThemeColor } from 'heroui-native';
+import { SvgXml } from 'react-native-svg';
+import { icons } from '../lib/icons';
+
+export type MenuAction = { label: string; onPress: () => void; danger?: boolean };
+
+/** The less common actions on a record, behind one small button. Shows nothing when there are none. */
+export function MoreMenu({ label, items }: { label: string; items: MenuAction[] }) {
+  const foreground = String(useThemeColor('foreground'));
+  if (!items.length) return null;
+  return <Menu>
+    <Menu.Trigger asChild><PressableFeedback accessibilityRole="button" accessibilityLabel={label} className="size-11 items-center justify-center rounded-full">
+      <SvgXml xml={icons.dots.replace(/black/g, foreground)} width={22} height={22}/>
+    </PressableFeedback></Menu.Trigger>
+    <Menu.Portal><Menu.Overlay/><Menu.Content presentation="popover" placement="bottom" align="end" width={220}>
+      {items.map(item => <Menu.Item key={item.label} variant={item.danger ? 'danger' : 'default'} className="min-h-11" onPress={item.onPress}><Menu.ItemTitle>{item.label}</Menu.ItemTitle></Menu.Item>)}
+    </Menu.Content></Menu.Portal>
+  </Menu>;
+}

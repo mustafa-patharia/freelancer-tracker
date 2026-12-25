@@ -1,4 +1,4 @@
-import { roundDecimal } from './money'
+import { formatAmount, formatMoney, HIDDEN_AMOUNT, hideMoney, roundDecimal } from './money'
 import { settleIn, type InvoiceCalculation } from './invoice'
 import type { CalculatedPayment, Invoice, Project, ProjectClassification, ProjectStatus } from './types'
 
@@ -51,3 +51,31 @@ export function calculateProject(
 }
 
 export type ProjectCalculation = ReturnType<typeof calculateProject>
+
+/** What a project has been paid, as one statement: the amount that matters now, then the rest of the sentence. */
+export function receivedSoFar({ currency, expected, received, balance }: Pick<ProjectCalculation, 'currency' | 'expected' | 'received' | 'balance'>, hidden = false): { amount: string; rest: string } {
+  const money = hidden ? hideMoney : formatMoney
+  if (!currency || (!expected && received <= 0)) return { amount: 'No quote yet', rest: '' }
+  if (!expected) return { amount: money(received, currency), rest: 'received' }
+  if (balance === 0) return { amount: money(received, currency), rest: 'received in full' }
+  if (received <= 0) return { amount: money(expected, currency), rest: 'quoted' }
+  return { amount: money(received, currency), rest: `of ${hidden ? HIDDEN_AMOUNT : formatAmount(expected, currency)} received` }
+}
+
+/**
+ * Whether the invoices already bill the whole quoted fee. Services and reimbursed costs on an invoice are not
+ * part of the fee. Under 1.00 left over from splitting milestones counts as fully invoiced.
+ */
+export function isFullyInvoiced(
+  project: Pick<Project, 'id' | 'contract_currency'>, expected: number | null,
+  invoices: readonly { invoice: Invoice; calculation: Pick<InvoiceCalculation, 'service_subtotal'> }[],
+): boolean {
+  if (expected == null || expected <= 0) return false
+  let invoiced = 0
+  for (const { invoice, calculation } of invoices) {
+    if (invoice.project_id !== project.id || invoice.currency !== project.contract_currency) continue
+    if (invoice.service_ids.length && calculation.service_subtotal == null) continue
+    invoiced += invoice.billed_amount - (calculation.service_subtotal ?? 0) - (invoice.reimbursement_amount ?? 0)
+  }
+  return expected - invoiced < 100
+}

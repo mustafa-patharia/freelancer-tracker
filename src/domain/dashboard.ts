@@ -158,3 +158,19 @@ export function calculateDashboard(input: {
   })
   return { cards, rows_to_review: input.payment_data_checks.filter(Boolean).length }
 }
+
+/** What was spent on each category in one currency, largest first. Everything without a category is one last line, so the lines add up to all spending. */
+export function spendingByCategory(
+  expenses: readonly (Expense & { category_id?: string | null })[], categories: readonly { id: string; name: string }[],
+  currency: Currency, firstMonth: string, throughMonth: string,
+): { name: string | null; amount: MinorUnits }[] {
+  const names = new Map(categories.map(row => [row.id, row.name]))
+  const totals = new Map<string | null, MinorUnits>()
+  for (const expense of expenses) {
+    if (expense.currency !== currency || expense.month < firstMonth || expense.month > throughMonth) continue
+    const name = names.get(expense.category_id ?? '') ?? null
+    totals.set(name, (totals.get(name) ?? 0) + expense.business + expense.personal)
+  }
+  return [...totals].map(([name, amount]) => ({ name, amount })).filter(row => row.amount !== 0)
+    .sort((a, b) => Number(a.name == null) - Number(b.name == null) || b.amount - a.amount)
+}

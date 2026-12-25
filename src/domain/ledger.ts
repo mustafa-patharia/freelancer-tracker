@@ -51,10 +51,16 @@ export function buildMoneyJournal(input: {
     const c = invoice.currency
     post('invoice:' + invoice.id, invoice.invoice_date, [debit('receivables', c, invoice.billed_amount), credit('billed-revenue', c, invoice.billed_amount - (invoice.reimbursement_amount ?? 0)), credit('expense-reimbursement', c, invoice.reimbursement_amount ?? 0)])
     const receipts = input.payments.filter(p => p.invoice_id === invoice.id && p.status === 'Received' && p.reverses_payment_id == null)
+      .sort((a, b) => (a.date_received ?? '').localeCompare(b.date_received ?? '') || a.code.localeCompare(b.code))
+    // Payments fill the invoice in turn: each one posts only what the ones before it left open.
+    let earlier = 0
     for (const payment of receipts) {
       const settled = payment.settled_invoice_ccy ?? 0
-      const applied = Math.min(invoice.billed_amount, Math.max(0, settled))
-      const bonus = calculatePaidBonus(invoice, settled) ?? 0
+      const upTo = (total: number) => Math.min(invoice.billed_amount, Math.max(0, total))
+      const applied = upTo(earlier + settled) - upTo(earlier)
+      const bonus = (calculatePaidBonus(invoice, earlier + settled) ?? 0) - (calculatePaidBonus(invoice, earlier) ?? 0)
+      // A voided receipt is undone by its reversal, so it leaves the invoice as open as it was.
+      if (payment.voided_at == null) earlier += settled
       const excess = Math.max(0, settled - applied - bonus)
       const lines: JournalLine[] = []
       if (payment.currency === c) {

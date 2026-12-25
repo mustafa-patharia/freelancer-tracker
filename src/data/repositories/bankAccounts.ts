@@ -6,6 +6,15 @@ import { getLegacyOpeningBalance, openingSavingsKey } from './settings'
 
 const REFERENCES = [['invoices', 'pay_to_bank_id'], ['payments', 'bank_account_id'], ['expenses', 'bank_account_id'], ['bill_payments', 'bank_account_id'], ['expense_items', 'bank_account_id'], ['bank_transfers', 'from_bank_id'], ['bank_transfers', 'to_bank_id']] as const
 
+/** A bank account needs a holder and a bank; cash only needs a name, which stands in for both. */
+function names(kind: BankAccountRow['kind'], holderInput: string, nameInput: string) {
+  const bankName = nameInput.trim(), holder = kind === 'cash' ? bankName : holderInput.trim()
+  if (kind === 'cash' && !bankName) throw new Error('Enter a name for this cash.')
+  if (!holder) throw new Error('Account holder is required.')
+  if (!bankName) throw new Error('Bank name is required.')
+  return { holder, bankName }
+}
+
 export function createBankAccountsRepository(db: DbClient) {
   function list(): BankAccountRow[] {
     return queryAll<BankAccountRow>(
@@ -23,33 +32,35 @@ export function createBankAccountsRepository(db: DbClient) {
   }
 
   function create(input: CreateBankAccountInput): BankAccountRow {
-    const holder = input.holder.trim()
-    const bankName = input.bank_name.trim()
-    if (!holder) throw new Error('Account holder is required.')
-    if (!bankName) throw new Error('Bank name is required.')
+    const kind = input.kind ?? 'bank', cash = kind === 'cash'
+    const { holder, bankName } = names(kind, input.holder ?? '', input.bank_name)
     if (!Number.isSafeInteger(input.opening_balance ?? 0)) throw new Error('Invalid opening balance.')
     const id = uuidV7()
-    const code = input.code ?? nextCode(db, 'bank_accounts', 'BNK-', 0)
+    const code = input.code ?? nextCode(db, 'bank_accounts', cash ? 'CSH-' : 'BNK-', 0)
     const now = nowIsoUtc()
 
     db.execute(
       `INSERT INTO bank_accounts (
         id, code, currency, holder, bank_name, account_number,
-        ifsc_swift, iban, upi_id, nickname, opening_balance, show_on_dashboard, created_at, updated_at, deleted_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+        ifsc_swift, iban, upi_id, nickname, opening_balance, show_on_dashboard,
+        kind, use_for_expenses, receive_payments, created_at, updated_at, deleted_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
       [
         id,
         code,
         input.currency,
         holder,
         bankName,
-        input.account_number ?? null,
-        input.ifsc_swift ?? null,
-        input.iban ?? null,
-        input.upi_id ?? null,
-        input.nickname ?? null,
+        cash ? null : input.account_number ?? null,
+        cash ? null : input.ifsc_swift ?? null,
+        cash ? null : input.iban ?? null,
+        cash ? null : input.upi_id ?? null,
+        cash ? null : input.nickname ?? null,
         input.opening_balance ?? 0,
         input.show_on_dashboard ?? 1,
+        kind,
+        input.use_for_expenses ?? 1,
+        input.receive_payments ?? 1,
         now,
         now,
       ],
@@ -57,15 +68,13 @@ export function createBankAccountsRepository(db: DbClient) {
     return requireFound(getById(id), 'BankAccount', id)
   }
 
-  function update(id: string, patch: Partial<CreateBankAccountInput>): BankAccountRow {
+  /** An account stays bank or cash once it is created. */
+  function update(id: string, patch: Partial<Omit<CreateBankAccountInput, 'kind'>>): BankAccountRow {
     const existing = requireFound(getById(id), 'BankAccount', id)
-    const holder = patch.holder !== undefined ? patch.holder.trim() : existing.holder
-    const bankName = patch.bank_name !== undefined ? patch.bank_name.trim() : existing.bank_name
-    if (!holder) throw new Error('Account holder is required.')
-    if (!bankName) throw new Error('Bank name is required.')
+    const { holder, bankName } = names(existing.kind, patch.holder ?? existing.holder, patch.bank_name ?? existing.bank_name)
     if (!Number.isSafeInteger(patch.opening_balance ?? existing.opening_balance)) throw new Error('Invalid opening balance.')
     if (patch.currency && patch.currency !== existing.currency && (!canDelete(id) || existing.opening_balance !== 0)) {
-      throw new Error('Currency cannot be changed after this bank has financial activity or an opening balance.')
+      throw new Error('Currency cannot be changed after this account has financial activity or an opening balance.')
     }
     const now = nowIsoUtc()
 
@@ -81,6 +90,8 @@ export function createBankAccountsRepository(db: DbClient) {
         nickname = ?,
         opening_balance = ?,
         show_on_dashboard = ?,
+        use_for_expenses = ?,
+        receive_payments = ?,
         updated_at = ?
       WHERE id = ? AND deleted_at IS NULL`,
       [
@@ -94,6 +105,8 @@ export function createBankAccountsRepository(db: DbClient) {
         patch.nickname !== undefined ? patch.nickname : existing.nickname,
         patch.opening_balance ?? existing.opening_balance,
         patch.show_on_dashboard ?? existing.show_on_dashboard,
+        patch.use_for_expenses ?? existing.use_for_expenses,
+        patch.receive_payments ?? existing.receive_payments,
         now,
         id,
       ],
@@ -128,8 +141,8 @@ export function createBankAccountsRepository(db: DbClient) {
   }
 
   function softDelete(id: string): boolean {
-    if (getById(id)?.opening_balance) throw new Error('Clear the opening balance before removing this bank.')
-    return softDeleteById(db, 'bank_accounts', id, REFERENCES, 'This bank account is used by an invoice or payment, expense, or transfer.')
+    if (getById(id)?.opening_balance) throw new Error('Clear the opening balance before removing this account.')
+    return softDeleteById(db, 'bank_accounts', id, REFERENCES, 'This account is used by an invoice or payment, expense, or transfer.')
   }
 
   return { list, getById, create, update, allocateLegacyOpening, canDelete, softDelete }

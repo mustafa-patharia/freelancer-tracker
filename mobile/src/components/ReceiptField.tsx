@@ -23,11 +23,11 @@ export default function ReceiptField({ receipt, data, busy, locked, onChoose, on
         <Image source={{ uri: `data:${receipt.mime_type};base64,${data}` }} resizeMode="contain" accessibilityLabel={'Receipt ' + receipt.file_name} style={{ width: '100%', height: 200 }}/>}
       <Text className="font-medium text-foreground" numberOfLines={2}>{receipt.file_name}</Text>
       <Text className="font-normal text-muted text-sm">{receipt.mime_type === 'application/pdf' ? 'PDF' : 'Image'}, {sizeLabel(receipt.size)}</Text>
-      {onOpen && <Button variant="outline" isDisabled={busy} onPress={onOpen}>Open or share receipt</Button>}
+      {onOpen && <Button variant="outline" isDisabled={busy} onPress={onOpen}>Open or Share Receipt</Button>}
       {!locked && <View className="flex-row gap-2">
         <Button className="flex-1" variant="outline" isDisabled={busy} onPress={onChoose}>Replace</Button>
         <Button className="flex-1" variant="danger-soft" isDisabled={busy} onPress={onRemove}>Remove</Button>
       </View>}
-    </> : <Button variant="outline" isDisabled={busy} onPress={onChoose}>Attach PDF or image</Button>}
+    </> : <Button variant="outline" isDisabled={busy} onPress={onChoose}>Attach PDF or Image</Button>}
   </View>;
 }

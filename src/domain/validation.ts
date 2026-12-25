@@ -1,7 +1,7 @@
-import { payableCurrencies } from './invoice'
+import { canTakePayment, payableCurrencies } from './invoice'
 import { calculateService } from './service'
 import type {
-  Currency, Invoice, MinorUnits, Payment, PaymentStatus, Project, Service, ServiceTimeLog,
+  CalculatedPayment, Currency, Invoice, MinorUnits, PaymentStatus, Project, Service, ServiceTimeLog,
 } from './types'
 
 export function validateInvoiceLinks(
@@ -51,24 +51,14 @@ export function validateInvoiceCurrency(
     return [`Every service on this invoice must be in ${invoice.currency}.`]
   }
   if (bankCurrency != null && !payableCurrencies(invoice).includes(bankCurrency)) {
-    return [`Choose a pay-to bank in ${payableCurrencies(invoice).join(' or ')}.`]
+    return [`Choose a pay-to account in ${payableCurrencies(invoice).join(' or ')}.`]
   }
   return []
 }
 
-/** Checks a regular payment draft against the invoice's stored payment history. */
-export function validateInvoicePayment(
-  candidate: Pick<Payment, 'id' | 'invoice_id'>,
-  payments: readonly Pick<Payment, 'id' | 'invoice_id' | 'status' | 'reverses_payment_id'>[],
-): string[] {
-  const history = payments.filter(payment => payment.invoice_id === candidate.invoice_id)
-  const voidedIds = new Set(history
-    .filter(payment => payment.status === 'Received')
-    .map(payment => payment.reverses_payment_id))
-  const hasPayment = history.some(payment =>
-    payment.id !== candidate.id && payment.reverses_payment_id == null && !voidedIds.has(payment.id),
-  )
-  return hasPayment ? ['This invoice already has a payment.'] : []
+/** Checks a payment draft against the other payments recorded on its invoice. */
+export function validateInvoicePayment(invoice: Invoice, otherPayments: readonly CalculatedPayment[]): string[] {
+  return canTakePayment(invoice, otherPayments) ? [] : ['This invoice is already paid in full.']
 }
 
 export function validateService(
@@ -107,7 +97,7 @@ export function validatePayment(input: {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date_received) || !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== input.date_received) data.push('Enter a valid receipt date.')
     }
     if (!input.invoice_id) data.push('Choose an invoice.')
-    if (!input.bank_currency) data.push('Choose the receiving bank or check its currency.')
+    if (!input.bank_currency) data.push('Choose the receiving account or check its currency.')
     if (input.amount == null || !Number.isSafeInteger(input.amount)) data.push('Add receipt amount.')
     else if (input.amount <= 0) data.push('Enter a positive receipt amount.')
     if (!input.status) data.push('Add status.')
@@ -115,7 +105,7 @@ export function validatePayment(input: {
   if (input.invoice_id && !input.invoice) invoice.push('Check invoice number or currency.')
   if (input.invoice && input.bank_currency && !payableCurrencies(input.invoice).includes(input.bank_currency)) {
     // The bank sets the currency, so only a bank in a currency the invoice asks for can receive it.
-    invoice.push(`This invoice is paid in ${payableCurrencies(input.invoice).join(' or ')}. Choose a bank in that currency.`)
+    invoice.push(`This invoice is paid in ${payableCurrencies(input.invoice).join(' or ')}. Choose an account in that currency.`)
   }
   return { data_check: data.join(' '), invoice_check: invoice.join(' ') }
 }

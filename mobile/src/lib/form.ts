@@ -34,6 +34,9 @@ export function amountMinor(text: string, allowZero = false, allowNegative = fal
   return amount;
 }
 
+/** For showing what an amount leads to while it is still being typed. */
+export function amountSoFar(text: string) { try { return amountMinor(text); } catch { return 0; } }
+
 export function today() {
   const d = new Date();
   return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
@@ -41,3 +44,11 @@ export function today() {
 
 export type Option = { value: string; label: string };
 export function selectedOption(options: readonly Option[], value: string) { return options.find(option => option.value === value); }
+
+export function trimmedOrNull(values: Record<string, string>) {
+  return Object.fromEntries(Object.entries(values).map(([key, value]) => [key, value.trim() || null]));
+}
+
+/** 'PARTIALLY PAID' reads as 'Partially Paid'. */
+export function statusLabel(status: string) { return status.toLowerCase().replace(/\b[a-z]/g, letter => letter.toUpperCase()); }
+export const counted = (count: number, name: string) => `${count} ${name}${count === 1 ? '' : 's'}`;

@@ -1,7 +1,10 @@
 import { CURRENCIES, type Currency } from '../../domain/types'
-import { toMinorUnits } from '../../domain/money'
+import { bankLedger } from '../../domain/bankLedger'
+import { formatMoney, toMinorUnits } from '../../domain/money'
 import type { DbClient } from '../db'
+import { listCashExpenses } from '../repositories/cashExpenses'
 import { createRepositories } from '../repositories/index'
+import { describeRow } from './describe'
 import { LEGACY_SETTING_NAMES, SETTING_NAMES, sheetByKey, TEMPLATE_SHEETS, type SheetKey, type TemplateColumn } from './template'
 import type { RawRow, RawTables } from './workbook'
 
@@ -9,6 +12,16 @@ export interface ImportIssue {
   sheet: string
   row: number
   message: string
+}
+
+/** One row of the file as the review lists it. */
+export interface ImportRecord {
+  row: number
+  title: string
+  detail: string
+  status: 'added' | 'existing' | 'skipped'
+  /** Why the row was skipped. */
+  message?: string
 }
 
 export interface SheetCount {
@@ -20,15 +33,19 @@ export interface SheetCount {
   existing: number
   /** Rows with a problem, listed in issues. */
   skipped: number
+  /** Every counted row, in file order. */
+  records: ImportRecord[]
 }
 
 export interface ImportReport {
   counts: SheetCount[]
   issues: ImportIssue[]
+  /** What to know about account balances: an opening balance filled in, or an account that ends below zero. */
+  notes: string[]
 }
 
 type Clean = Record<string, string | number | string[] | null>
-interface Entry { row: number; values: Clean }
+interface Entry { row: RawRow; values: Clean }
 type Entries = Partial<Record<SheetKey, Entry[]>>
 
 // ---------- Cells ----------
@@ -126,14 +143,14 @@ function parseCell(column: TemplateColumn, value: unknown): { value: Clean[strin
   }
 }
 
-function clean(key: SheetKey, rows: readonly RawRow[], issues: ImportIssue[]): Entry[] {
+function clean(key: SheetKey, rows: readonly RawRow[], problem: (sheet: SheetKey, row: RawRow, text: string) => void): Entry[] {
   const sheet = sheetByKey(key)
   const entries: Entry[] = []
-  for (const { row, cells } of rows) {
+  for (const row of rows) {
     const values: Clean = {}
     const errors: string[] = []
     for (const column of sheet.columns) {
-      const raw = cells[column.key]
+      const raw = row.cells[column.key]
       if (raw === undefined) {
         if (column.required) errors.push(`${column.label} is empty.`)
         values[column.key] = null
@@ -143,7 +160,7 @@ function clean(key: SheetKey, rows: readonly RawRow[], issues: ImportIssue[]): E
       if ('error' in parsed) errors.push(parsed.error)
       else values[column.key] = parsed.value
     }
-    if (errors.length) issues.push({ sheet: sheet.name, row, message: errors.join(' ') })
+    if (errors.length) problem(key, row, errors.join(' '))
     else entries.push({ row, values })
   }
   return entries
@@ -153,6 +170,7 @@ function clean(key: SheetKey, rows: readonly RawRow[], issues: ImportIssue[]): E
 
 const str = (value: Clean[string]) => (typeof value === 'string' && value !== '' ? value : null)
 const num = (value: Clean[string]) => (typeof value === 'number' ? value : null)
+const flag = (value: Clean[string]) => (value === 'No' ? 0 : 1)
 const key = (text: string) => text.trim().toLowerCase()
 const message = (failure: unknown) => (failure instanceof Error ? failure.message : String(failure))
 
@@ -195,22 +213,27 @@ export async function importTables(db: DbClient, tables: RawTables, apply: boole
 
 async function runImport(db: DbClient, tables: RawTables): Promise<ImportReport> {
   const repos = createRepositories(db)
-  const issues: ImportIssue[] = []
-  const entries: Entries = {}
-  for (const sheet of TEMPLATE_SHEETS) entries[sheet.key] = clean(sheet.key, tables[sheet.key] ?? [], issues)
+  const issues: ImportIssue[] = [], notes: string[] = []
   const counts = new Map<SheetKey, SheetCount>(TEMPLATE_SHEETS.map(sheet =>
-    [sheet.key, { key: sheet.key, name: sheet.name, added: 0, existing: 0, skipped: (tables[sheet.key]?.length ?? 0) - entries[sheet.key]!.length }]))
-  const count = (sheet: SheetKey, field: 'added' | 'existing' | 'skipped') => { counts.get(sheet)![field]++ }
-  const problem = (sheet: SheetKey, row: number, text: string) => {
-    issues.push({ sheet: sheetByKey(sheet).name, row, message: text })
-    count(sheet, 'skipped')
+    [sheet.key, { key: sheet.key, name: sheet.name, added: 0, existing: 0, skipped: 0, records: [] }]))
+  // Keyed by the row itself: two sheets of the same kind can repeat a row number.
+  const outcomes = new Map<RawRow, Pick<ImportRecord, 'status' | 'message'>>()
+  const count = (sheet: SheetKey, status: ImportRecord['status'], row: RawRow, text?: string) => {
+    counts.get(sheet)![status]++
+    outcomes.set(row, { status, ...(text ? { message: text } : {}) })
   }
+  const problem = (sheet: SheetKey, row: RawRow, text: string) => {
+    issues.push({ sheet: sheetByKey(sheet).name, row: row.row, message: text })
+    count(sheet, 'skipped', row, text)
+  }
+  const entries: Entries = {}
+  for (const sheet of TEMPLATE_SHEETS) entries[sheet.key] = clean(sheet.key, tables[sheet.key] ?? [], problem)
 
   // Customers
   const customers = new Map(repos.customers.list().map(row => [key(row.code), row.id]))
   for (const { row, values } of entries.customers!) {
     const code = str(values.code)!
-    if (customers.has(key(code))) { count('customers', 'existing'); continue }
+    if (customers.has(key(code))) { count('customers', 'existing', row); continue }
     try {
       const id = repos.customers.create({
         code, client_name: str(values.client_name)!, billing_name: str(values.billing_name), billing_address: str(values.billing_address),
@@ -218,7 +241,7 @@ async function runImport(db: DbClient, tables: RawTables): Promise<ImportReport>
         default_payer: str(values.default_payer),
       }).id
       customers.set(key(code), id)
-      count('customers', 'added')
+      count('customers', 'added', row)
     } catch (failure) { problem('customers', row, message(failure)) }
   }
   // Link lookups collect what is missing, so a row with two broken links is reported once.
@@ -233,53 +256,65 @@ async function runImport(db: DbClient, tables: RawTables): Promise<ImportReport>
   const banks = new Map(bankRows.map(row => [key(row.code), { id: row.id, currency: row.currency }]))
   for (const { row, values } of entries.banks!) {
     const code = str(values.code)!
-    if (banks.has(key(code))) { count('banks', 'existing'); continue }
+    if (banks.has(key(code))) {
+      // An account added before its opening balance was known would end below zero once the file's transfers go out.
+      const have = bankRows.find(item => key(item.code) === key(code)), opening = num(values.opening_balance)
+      if (have && have.opening_balance === 0 && opening) {
+        repos.bankAccounts.update(have.id, { opening_balance: opening })
+        notes.push(`${have.nickname || have.bank_name} had no opening balance in the app, so ${formatMoney(opening, have.currency)} from this file is used.`)
+      }
+      count('banks', 'existing', row); continue
+    }
     try {
       const currency = values.currency as Currency
       const id = repos.bankAccounts.create({
-        code, currency, holder: str(values.holder)!, bank_name: str(values.bank_name)!, account_number: str(values.account_number),
+        code, currency, kind: values.kind === 'Cash' ? 'cash' : 'bank', holder: str(values.holder) ?? '', bank_name: str(values.bank_name)!, account_number: str(values.account_number),
         ifsc_swift: str(values.ifsc_swift), iban: str(values.iban), upi_id: str(values.upi_id), nickname: str(values.nickname),
-        opening_balance: num(values.opening_balance) ?? 0,
+        opening_balance: num(values.opening_balance) ?? 0, use_for_expenses: flag(values.use_for_expenses),
+        receive_payments: flag(values.receive_payments), show_on_dashboard: flag(values.show_on_dashboard),
       }).id
       banks.set(key(code), { id, currency })
-      count('banks', 'added')
+      count('banks', 'added', row)
     } catch (failure) { problem('banks', row, message(failure)) }
   }
   const bank = (missing: string[], code: Clean[string]) => {
     const found = banks.get(key(str(code)!))
-    if (!found) missing.push(`Bank code ${code} is not in the Banks sheet or the app.`)
+    if (!found) missing.push(`Bank code ${code} is not in the Payment Methods sheet or the app.`)
     return found
   }
-  const broken = (sheet: SheetKey, row: number, missing: string[]) => {
+  const broken = (sheet: SheetKey, row: RawRow, missing: string[]) => {
     if (missing.length) problem(sheet, row, missing.join(' '))
     return missing.length > 0
   }
 
+  /** Finds a category by name, or adds it. */
+  const categoryIn = (repo: typeof repos.categories) => {
+    const known = new Map(repo.list().map(row => [key(row.name), row.id]))
+    return (cell: Clean[string]) => {
+      const name = str(cell)
+      if (!name) return null
+      const id = known.get(key(name)) ?? repo.create(name).id
+      known.set(key(name), id)
+      return id
+    }
+  }
+
   // Projects (with their categories)
-  const categories = new Map(repos.categories.list().map(row => [key(row.name), row.id]))
+  const projectCategory = categoryIn(repos.categories)
   const projects = new Map(repos.projects.list().map(row => [key(row.name), { id: row.id, customer: row.customer_id }]))
   for (const { row, values } of entries.projects!) {
     const name = str(values.name)!
-    if (projects.has(key(name))) { count('projects', 'existing'); continue }
+    if (projects.has(key(name))) { count('projects', 'existing', row); continue }
     const missing: string[] = []
     const customerId = customer(missing, values.customer)
     if (broken('projects', row, missing)) continue
     try {
-      const categoryName = str(values.category)
-      let categoryId: string | null = null
-      if (categoryName) {
-        categoryId = categories.get(key(categoryName)) ?? null
-        if (!categoryId) {
-          categoryId = repos.categories.create(categoryName).id
-          categories.set(key(categoryName), categoryId)
-        }
-      }
       const id = repos.projects.create({
-        name, customer_id: customerId!, status: values.status as never, start_date: str(values.start_date), category_id: categoryId,
+        name, customer_id: customerId!, status: values.status as never, start_date: str(values.start_date), category_id: projectCategory(values.category),
         contract_currency: (values.currency as Currency | null) ?? null, agreed_hours: num(values.agreed_hours), rate_per_hour: num(values.rate_per_hour), fixed_fee: num(values.fixed_fee),
       }).id
       projects.set(key(name), { id, customer: customerId! })
-      count('projects', 'added')
+      count('projects', 'added', row)
     } catch (failure) { problem('projects', row, message(failure)) }
   }
   const project = (missing: string[], name: Clean[string]) => {
@@ -294,7 +329,7 @@ async function runImport(db: DbClient, tables: RawTables): Promise<ImportReport>
   const newServices = new Set<string>()
   for (const { row, values } of entries.services!) {
     const code = str(values.code)!
-    if (services.has(key(code))) { count('services', 'existing'); continue }
+    if (services.has(key(code))) { count('services', 'existing', row); continue }
     const missing: string[] = []
     const customerId = customer(missing, values.customer)
     const projectId = project(missing, values.project)
@@ -308,7 +343,7 @@ async function runImport(db: DbClient, tables: RawTables): Promise<ImportReport>
       }).id
       services.set(key(code), id)
       newServices.add(id)
-      count('services', 'added')
+      count('services', 'added', row)
     } catch (failure) { problem('services', row, message(failure)) }
   }
 
@@ -316,19 +351,19 @@ async function runImport(db: DbClient, tables: RawTables): Promise<ImportReport>
   for (const { row, values } of entries.timeLogs!) {
     const serviceId = services.get(key(str(values.service)!))
     if (!serviceId) { problem('timeLogs', row, `Service code ${values.service} is not in the Services sheet or the app.`); continue }
-    if (!newServices.has(serviceId)) { count('timeLogs', 'existing'); continue }
+    if (!newServices.has(serviceId)) { count('timeLogs', 'existing', row); continue }
     try {
       repos.serviceTimeLogs.create({ service_id: serviceId, work_date: values.work_date as string, hours: values.hours as number, description: str(values.description) })
-      count('timeLogs', 'added')
+      count('timeLogs', 'added', row)
     } catch (failure) { problem('timeLogs', row, message(failure)) }
   }
 
   // Invoices
   const invoices = new Map(repos.invoices.list().map(row => [key(row.code), row.id]))
-  const acceptShort: { row: number; id: string }[] = []
+  const acceptShort: { row: RawRow; id: string }[] = []
   for (const { row, values } of entries.invoices!) {
     const code = str(values.code)!
-    if (invoices.has(key(code))) { count('invoices', 'existing'); continue }
+    if (invoices.has(key(code))) { count('invoices', 'existing', row); continue }
     const missing: string[] = []
     const customerId = customer(missing, values.customer)
     const projectId = project(missing, values.project)
@@ -349,18 +384,18 @@ async function runImport(db: DbClient, tables: RawTables): Promise<ImportReport>
       })).id
       invoices.set(key(code), id)
       if (values.short_accepted === 'Yes') acceptShort.push({ row, id })
-      count('invoices', 'added')
+      count('invoices', 'added', row)
     } catch (failure) { problem('invoices', row, message(failure)) }
   }
 
-  // Payments: one per invoice, so an invoice that already has one is left alone.
+  // Payments: an invoice can take several from the file, but one that already had a payment in the app is left alone.
   const paid = new Set(repos.payments.list().filter(row => !row.voided_at && !row.reverses_payment_id).map(row => row.invoice_id))
   const paymentCodes = new Set(repos.payments.list().map(row => key(row.code)))
   for (const { row, values } of entries.payments!) {
     const invoiceId = invoices.get(key(str(values.invoice)!))
     if (!invoiceId) { problem('payments', row, `Invoice ${values.invoice} is not in the Invoices sheet or the app.`); continue }
     const code = str(values.code)
-    if ((code && paymentCodes.has(key(code))) || paid.has(invoiceId)) { count('payments', 'existing'); continue }
+    if ((code && paymentCodes.has(key(code))) || paid.has(invoiceId)) { count('payments', 'existing', row); continue }
     const missing: string[] = []
     const into = bank(missing, values.bank)
     if (broken('payments', row, missing)) continue
@@ -371,26 +406,72 @@ async function runImport(db: DbClient, tables: RawTables): Promise<ImportReport>
           bank_account_id: into!.id, amount: values.amount as number, status: values.status as 'Received' | 'Pending',
         })
       }
-      paid.add(invoiceId)
-      count('payments', 'added')
+      count('payments', 'added', row)
     } catch (failure) { problem('payments', row, message(failure)) }
   }
   {
     for (const { row, id } of acceptShort) {
       try { await repos.invoices.approveShortPay(id) } catch (failure) {
-        issues.push({ sheet: 'Invoices', row, message: `Imported, but the short payment was not accepted: ${message(failure)}` })
+        issues.push({ sheet: 'Invoices', row: row.row, message: `Imported, but the short payment was not accepted: ${message(failure)}` })
       }
     }
+  }
+
+  // Transfers and dated expenses have no code, so a row matches one already in the app by its contents.
+  // Two equal rows in one file are two records: each match in the app is used up once.
+  const matcher = (stored: string[]) => {
+    const left = new Map<string, number>()
+    for (const item of stored) left.set(item, (left.get(item) ?? 0) + 1)
+    return (item: string) => {
+      const have = left.get(item) ?? 0
+      if (have) left.set(item, have - 1)
+      return have > 0
+    }
+  }
+  const knownTransfer = matcher(repos.bankTransfers.list().map(row => [row.transfer_date, row.from_bank_id, row.to_bank_id, row.sent_amount].join('|')))
+  for (const { row, values } of entries.transfers!) {
+    const missing: string[] = []
+    const from = bank(missing, values.from), to = bank(missing, values.to)
+    if (broken('transfers', row, missing)) continue
+    const sent = values.sent as number, received = num(values.received), same = from!.currency === to!.currency
+    if (knownTransfer([values.date, from!.id, to!.id, sent].join('|'))) { count('transfers', 'existing', row); continue }
+    if (!same && !received) { problem('transfers', row, 'Amount received is needed when the accounts hold different currencies.'); continue }
+    if (same && received != null && received !== sent) { problem('transfers', row, 'Amount received must equal the amount sent when both accounts hold the same currency.'); continue }
+    try {
+      repos.bankTransfers.create({
+        transfer_date: values.date as string, from_bank_id: from!.id, to_bank_id: to!.id, sent_amount: sent,
+        exchange_rate: same ? 1 : received! / sent, rate_source: 'manual', notes: str(values.notes),
+      }, { unchecked: true })
+      count('transfers', 'added', row)
+    } catch (failure) { problem('transfers', row, message(failure)) }
+  }
+
+  const expenseCategory = categoryIn(repos.expenseCategories)
+  const knownExpense = matcher(repos.expenseItems.list().map(row => [row.expense_date, row.bank_account_id, row.amount, key(row.description)].join('|')))
+  for (const { row, values } of entries.expenseItems!) {
+    const missing: string[] = []
+    const from = bank(missing, values.bank)
+    if (broken('expenseItems', row, missing)) continue
+    const description = str(values.description)!
+    if (knownExpense([values.date, from!.id, values.amount, key(description)].join('|'))) { count('expenseItems', 'existing', row); continue }
+    try {
+      repos.expenseItems.create({
+        expense_date: values.date as string, description, bank_account_id: from!.id, amount: values.amount as number,
+        kind: values.type === 'Personal' ? 'personal' : 'freelance', project_id: null, cost_treatment: null, project_amount: null,
+        category_id: expenseCategory(values.category),
+      })
+      count('expenseItems', 'added', row)
+    } catch (failure) { problem('expenseItems', row, message(failure)) }
   }
 
   // Expenses: a month already entered in the app is kept as it is.
   for (const { row, values } of entries.expenses!) {
     const month = values.month as string
     const currency = values.currency as Currency
-    if (repos.expenses.getByMonth(month, currency)) { count('expenses', 'existing'); continue }
+    if (repos.expenses.getByMonth(month, currency)) { count('expenses', 'existing', row); continue }
     try {
       repos.expenses.create({ month, currency, personal: num(values.personal) ?? 0, business: num(values.business) ?? 0, notes: str(values.notes) })
-      count('expenses', 'added')
+      count('expenses', 'added', row)
     } catch (failure) { problem('expenses', row, message(failure)) }
   }
 
@@ -402,7 +483,7 @@ async function runImport(db: DbClient, tables: RawTables): Promise<ImportReport>
     if (!setting) { problem('settings', row, `"${values.setting}" is not a setting the app knows.`); continue }
     const text = str(values.value)
     if (!text) continue
-    if (stored[setting]) { count('settings', 'existing'); continue }
+    if (stored[setting]) { count('settings', 'existing', row); continue }
     let value: string | null = text
     if (setting === 'first_month_tracked') value = parseMonth(text)
     else if (setting === 'home_currency') value = CURRENCIES.includes(text.toUpperCase() as Currency) ? text.toUpperCase() : null
@@ -412,8 +493,20 @@ async function runImport(db: DbClient, tables: RawTables): Promise<ImportReport>
     }
     if (value == null) { problem('settings', row, `"${text}" is not a valid value for ${values.setting}.`); continue }
     repos.settings.set(setting, value)
-    count('settings', 'added')
+    count('settings', 'added', row)
   }
 
-  return { counts: [...counts.values()].filter(sheet => sheet.added + sheet.existing + sheet.skipped > 0), issues }
+  const receipts = repos.payments.list(), spent = listCashExpenses(db), moved = repos.bankTransfers.list()
+  for (const account of repos.bankAccounts.list()) {
+    const { balance } = bankLedger(account, receipts, spent, moved)
+    if (balance < 0) notes.push(`${account.nickname || account.bank_name} ends below zero, at ${formatMoney(balance, account.currency)}. Check its opening balance and transfers.`)
+  }
+
+  for (const sheet of counts.values()) {
+    for (const row of tables[sheet.key] ?? []) {
+      const outcome = outcomes.get(row)
+      if (outcome) sheet.records.push({ row: row.row, ...describeRow(sheet.key, row, parseCell), ...outcome })
+    }
+  }
+  return { counts: [...counts.values()].filter(sheet => sheet.added + sheet.existing + sheet.skipped > 0), issues, notes }
 }

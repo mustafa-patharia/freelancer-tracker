@@ -1,7 +1,8 @@
 // @ts-ignore Bun provides bun:test for repository tests.
 import { expect, test } from 'bun:test'
-import { bankLedger, calculateMonthlyReport, transferReceipt } from '../../domain'
+import { accountReport, bankLedger, calculateMonthlyReport, shortOf, transferReceipt } from '../../domain'
 import { createRepositories, openDatabase, runMigrations, setDbDriver } from '..'
+import { accountBalances, saveCovered } from '../cover'
 import { createBunSqliteDriver } from './bunSqliteDriver'
 
 test('bank ledger distinguishes equal-currency accounts, expenses, and transfer sides', async () => {
@@ -32,15 +33,29 @@ test('bank ledger distinguishes equal-currency accounts, expenses, and transfer 
     expect(bankLedger(source, [], expenses, transfers)).toMatchObject({ balance: 57000, received: 0, spent: 3000, outgoing: 40000 })
     expect(bankLedger(dest, [], expenses, transfers)).toMatchObject({ balance: 14500, incoming: 40000, outgoing: 25000 })
     expect(bankLedger(fx, [], expenses, transfers)).toMatchObject({ balance: 1114, received: 0, spent: 0 })
+    // The same currency in two accounts stays apart, and spending with no account is in neither.
+    expect(accountReport([source], [], expenses, transfers)).toEqual({ opening: 100000, received: 0, business: 2000, personal: 1000, incoming: 0, outgoing: 40000, balance: 57000,
+      months: [{ month: '2026-12', received: 0, business: 2000, personal: 1000, incoming: 0, outgoing: 40000, change: -43000, closing: 57000 }] })
+    expect(accountReport([dest], [], expenses, transfers)).toMatchObject({ business: 0, personal: 500, incoming: 40000, outgoing: 25000, balance: 14500 })
+    expect(accountReport([fx], [], expenses, transfers)).toMatchObject({ incoming: 1114, balance: 1114 })
+    // Together, the 40,000 moved between the two is neither in nor out; the 25,000 sent to the AED account is out.
+    expect(accountReport([source, dest], [], expenses, transfers)).toMatchObject({ opening: 100000, business: 2000, personal: 1500, incoming: 0, outgoing: 25000, balance: 57000 + 14500 })
+    expect(() => accountReport([source, fx], [], expenses, transfers)).toThrow('different currencies')
     const report = calculateMonthlyReport('2026-12', '2026-12','INR', 0, [], expenses)[0]!
     expect(report.expenses).toBe(3800)
     expect(() => r.expenses.create({ bank_account_id: fx.id, currency: 'INR', month: '2026-12', business: 1, personal: 0 })).toThrow('expense currency')
     expect(() => r.bankAccounts.update(source.id, { currency: 'AED' })).toThrow('Currency cannot be changed')
     expect(r.bankAccounts.canDelete(dest.id)).toBe(false)
     expect(() => r.bankTransfers.create({ from_bank_id: source.id, to_bank_id: source.id,
-      sent_amount: 1, exchange_rate: 1, rate_source: 'manual', transfer_date: '2026-12-20' })).toThrow('different bank')
+      sent_amount: 1, exchange_rate: 1, rate_source: 'manual', transfer_date: '2026-12-20' })).toThrow('different accounts')
     expect(() => r.bankTransfers.create({ from_bank_id: source.id, to_bank_id: fx.id,
       sent_amount: 1, exchange_rate: 0, rate_source: 'manual', transfer_date: '2026-12-20' })).toThrow()
+    // An account can only send what it holds: 57,000 is left here, and nothing was ever in the empty one.
+    const send = (from: string, to: string, sent_amount: number) => r.bankTransfers.create({ from_bank_id: from, to_bank_id: to, sent_amount, exchange_rate: 1, rate_source: 'manual', transfer_date: '2026-12-22' })
+    const empty = r.bankAccounts.create({ holder: 'Alex', bank_name: 'Empty', currency: 'INR' })
+    expect(() => send(empty.id, source.id, 1)).toThrow('no money to transfer')
+    expect(() => send(source.id, dest.id, 57001)).toThrow('has only')
+    r.bankTransfers.softDelete(send(source.id, dest.id, 57000).id)
     r.bankTransfers.softDelete(crossed.id)
     expect(bankLedger(fx, [], expenses, r.bankTransfers.list()).balance).toBe(0)
     expect(r.bankTransfers.getById(crossed.id)).toBeNull()
@@ -202,9 +217,9 @@ test('receipt PDF escapes user text and shows actual received bank and zero bala
     const invoice = await r.invoices.create({ customer_id: customer.id, project_id: project.id, invoice_date: '2026-12-01',
       currency: 'INR', billed_amount: 10000, pay_to_bank_id: bank.id })
     await r.payments.create({ invoice_id: invoice.id, bank_account_id: bank.id, status: 'Received', amount: 10000, date_received: '2026-12-02' })
-    const pdf = invoicePdf({ invoice, customer, bank, project, services: [], payments: r.payments.list(), profile: { name: 'Alex & Kim' } })
-    expect(pdf.html).toContain('Payment receipt')
-    expect(pdf.html).toContain('Paid to')
+    const pdf = invoicePdf({ invoice, customer, accounts: [bank], project, services: [], payments: r.payments.list(), profile: { name: 'Alex & Kim' } })
+    expect(pdf.html).toContain('Payment Receipt')
+    expect(pdf.html).toContain('Paid To')
     expect(pdf.html).toContain('&lt;script&gt;unsafe&lt;/script&gt;')
     expect(pdf.html).not.toContain('<script>')
     expect(pdf.html).toContain('Alex &amp; Kim')
@@ -298,7 +313,7 @@ test('fixed quotes, service snapshots, one pending receipt, hidden banks and tra
     expect(pending.date_received).toBeNull()
     expect(readBankActivity(db, aed.id)).toHaveLength(2)
     expect(financialOverview(readMoneyJournal(db))).toContainEqual({ currency: 'AED', cash: 10_000, receivable: 230_000, payable: 0, customerCredit: 0 })
-    await expect(r.payments.create({ invoice_id: invoice.id, bank_account_id: aed.id, amount: 230_000, status: 'Received', date_received: '2026-12-05' })).rejects.toThrow('already has a payment')
+    await expect(r.payments.create({ invoice_id: invoice.id, bank_account_id: aed.id, amount: 0, status: 'Received', date_received: '2026-12-05' })).rejects.toThrow('positive receipt amount')
     await expect(r.payments.update(pending.id, { status: 'Received', date_received: '2026-02-30' })).rejects.toThrow('valid receipt date')
     const received = await r.payments.update(pending.id, { status: 'Received', date_received: '2026-12-05' })
     expect(received.project_credit).toBe(200_000)
@@ -326,11 +341,70 @@ test('fixed quotes, service snapshots, one pending receipt, hidden banks and tra
     // and derives its historical service subtotal when sufficient data exists.
     const v7 = await makeBackup(db)
     v7.version = 7
+    delete v7.tables.expense_categories
+    for (const row of v7.tables.expense_items!) delete row.category_id
     for (const row of v7.tables.projects!) { delete row.fixed_fee; row.agreed_hours = 20; row.rate_per_hour = 10_000 }
     for (const row of v7.tables.invoices!) delete row.billed_service_amount
+    for (const row of v7.tables.bank_accounts!) for (const key of ['kind', 'use_for_expenses', 'receive_payments']) delete row[key]
     await restoreBackup(db, v7)
     expect(calculateProject(r.projects.getById(project.id)!, [], []).expected).toBe(200_000)
     expect(r.payments.getById(received.id)?.project_credit).toBe(200_000)
     expect(financialOverview(readMoneyJournal(db))).toEqual(overview)
   } finally { db.close(); setDbDriver(null) }
+})
+
+test('another account can cover what a transfer, expense or bill is short of, saved together or not at all', async () => {
+  setDbDriver(createBunSqliteDriver())
+  const db = openDatabase(':memory:')
+  try {
+    await runMigrations(db)
+    const r = createRepositories(db)
+    const account = (bank_name: string, currency: 'AED' | 'INR', opening_balance: number) => r.bankAccounts.create({ holder: 'Alex', bank_name, currency, opening_balance })
+    const dad = account('Dad', 'AED', 200_000), mom = account('Mom', 'AED', 50_000), india = account('India', 'INR', 0), savings = account('Savings', 'INR', 1_000_000)
+    const left = () => [dad, mom, india, savings].map(bank => accountBalances(db, r).get(bank.id)!)
+    const send = { from_bank_id: dad.id, to_bank_id: india.id, sent_amount: 210_000, exchange_rate: 25, rate_source: 'manual' as const, transfer_date: '2026-12-24' }
+    expect(() => r.bankTransfers.create(send)).toThrow('has only')
+    const cover = (from_bank_id: string, sent_amount: number, missing: number) => ({ from_bank_id, to_bank_id: dad.id, date: '2026-12-24', missing, sent_amount, notes: 'Covers it' })
+
+    // Mom can't cover this much, and a failure in the second transfer takes the first one back.
+    await expect(saveCovered(db, cover(mom.id, 60_000, 60_000), inside => inside.bankTransfers.create({ ...send, sent_amount: 260_000 }))).rejects.toThrow('has only')
+    await expect(saveCovered(db, cover(mom.id, 10_000, 10_000), inside => inside.bankTransfers.create({ ...send, exchange_rate: 0 }))).rejects.toThrow()
+    expect(left()).toEqual([200_000, 50_000, 0, 1_000_000])
+
+    await saveCovered(db, cover(mom.id, 10_000, 10_000), inside => inside.bankTransfers.create(send))
+    expect(left()).toEqual([0, 40_000, 5_250_000, 1_000_000])
+    for (const transfer of r.bankTransfers.list()) r.bankTransfers.softDelete(transfer.id)
+
+    // In another currency, the person says what left that account.
+    await saveCovered(db, cover(savings.id, 257_333, 10_000), inside => inside.bankTransfers.create(send))
+    expect(r.bankTransfers.list().find(row => row.from_bank_id === savings.id)).toMatchObject({ received_amount: 10_000, from_currency: 'INR', to_currency: 'AED' })
+    expect(left()).toEqual([0, 50_000, 5_250_000, 742_667])
+    for (const transfer of r.bankTransfers.list()) r.bankTransfers.softDelete(transfer.id)
+
+    // An expense moved from one account to another that holds less.
+    const phone = { expense_date: '2026-12-24', description: 'Phone', amount: 210_000, kind: 'personal' as const, project_id: null, cost_treatment: null, project_amount: null }
+    const expense = r.expenseItems.create({ ...phone, bank_account_id: savings.id })
+    await expect(saveCovered(db, cover(mom.id, 10_000, 10_000), inside => inside.expenseItems.update(expense.id, { ...phone, description: ' ', bank_account_id: dad.id }))).rejects.toThrow('what you purchased')
+    expect(left()).toEqual([200_000, 50_000, 0, 790_000])
+    await saveCovered(db, cover(mom.id, 10_000, 10_000), inside => inside.expenseItems.update(expense.id, { ...phone, bank_account_id: dad.id }))
+    expect(left()).toEqual([0, 40_000, 0, 1_000_000])
+
+    // Paying a bill opens its own transaction, which joins this one.
+    const bill = r.payables.create({ vendor: 'Host', description: 'Server', bill_date: '2026-12-01', due_date: null, currency: 'AED', amount: 5_000, kind: 'business' })
+    const pay = (amount: number) => saveCovered(db, cover(mom.id, 5_000, 5_000), inside => inside.payables.pay({ bill_id: bill.id, bank_account_id: dad.id, payment_date: '2026-12-01', amount }))
+    await expect(pay(6_000)).rejects.toThrow('outstanding')
+    expect(left()).toEqual([0, 40_000, 0, 1_000_000])
+    await pay(5_000)
+    expect(left()).toEqual([0, 35_000, 0, 1_000_000])
+  } finally { db.close(); setDbDriver(null) }
+})
+
+test('an account is short only of what a change newly takes out', () => {
+  expect(shortOf(200_000, 210_000)).toBe(10_000)
+  expect(shortOf(200_000, 200_000)).toBe(0)
+  expect(shortOf(0, 5_000)).toBe(5_000)
+  // Already below zero: spending more also makes up the old gap, while an edit that takes nothing more is left alone.
+  expect(shortOf(-10_000, 5_000)).toBe(15_000)
+  expect(shortOf(-10_000, 0)).toBe(0)
+  expect(shortOf(-10_000, -4_000)).toBe(0)
 })

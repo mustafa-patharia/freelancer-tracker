@@ -1,5 +1,6 @@
 import { InputGroup, Label, TextField } from 'heroui-native';
 import { Text } from 'react-native';
+import { GroupInput } from './inputs';
 import { CURRENCY_INFO, type Currency } from '../../../src/domain';
 type Props = {
   label:string; value:string; currency?:Currency|null; onChange:(value:string)=>void;
@@ -11,7 +12,7 @@ export default function MoneyField({label,value,currency,onChange,disabled,requi
     <Label>{label}{currency?' ('+currency+')':''}</Label>
     <InputGroup>
       {currency&&<InputGroup.Prefix isDecorative><Text className="font-semibold text-foreground">{CURRENCY_INFO[currency].symbol}</Text></InputGroup.Prefix>}
-      <InputGroup.Input value={value} onChangeText={onChange} keyboardType={signed?'numbers-and-punctuation':'decimal-pad'} editable={!disabled}/>
+      <GroupInput value={value} onChangeText={onChange} keyboardType={signed?'numbers-and-punctuation':'decimal-pad'} editable={!disabled}/>
     </InputGroup>
   </TextField>;
 }

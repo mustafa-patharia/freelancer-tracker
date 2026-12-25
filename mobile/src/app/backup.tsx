@@ -1,13 +1,18 @@
 import { useState } from 'react';
-import * as DocumentPicker from 'expo-document-picker';
-import { File } from 'expo-file-system';
-import { Alert, Button, Card } from 'heroui-native';
-import { Alert as NativeAlert, ScrollView, Text } from 'react-native';
+import { Button } from 'heroui-native';
+import { Alert, Card } from '../components/surfaces';
+import { ScrollView, Text } from 'react-native';
 import { makeBackup, restoreBackup, validateBackup, type Backup } from '../../../src/data/backup';
 import { useAppData } from '../lib/app-data';
 import { useForm } from '../lib/form';
+import { pickFile } from '../lib/pick-file';
 import { shareFile } from '../lib/share-file';
 import { authenticateDevice,useSecurity } from '../lib/security';
+import { showPopUp } from '../lib/pop-up';
+
+function readJson(text: string) {
+  try { return JSON.parse(text); } catch { throw new Error('This file is not a Freelancer Tracker backup.'); }
+}
 
 export default function BackupScreen() {
   const { db } = useAppData();
@@ -15,27 +20,26 @@ export default function BackupScreen() {
   const form = useForm({});
   const [backup,setBackup] = useState<Backup|null>(null);
   const [message,setMessage] = useState('');
-  return <ScrollView className="flex-1 bg-background" contentContainerClassName="p-5 gap-4 pb-8">
-    <Card><Card.Body className="gap-3"><Card.Title>Export backup</Card.Title>
-      <Card.Description>Share a JSON file of your financial data, payment receipts included. Your exchange rate API key is left out. Keep the file somewhere private.</Card.Description>
+  return <ScrollView className="flex-1 bg-background" contentContainerClassName="px-5 pt-4 gap-4 pb-8">
+    <Card><Card.Body className="gap-3"><Card.Title>Export Backup</Card.Title>
+      <Card.Description>Share a JSON file of your financial data, payment receipts included. Your exchange rate and AI keys are left out. Keep the file somewhere private.</Card.Description>
       <Button isDisabled={form.busy} onPress={()=>void form.submit(async()=>{
         const data=await makeBackup(db);
-        await shareFile(`freelancer-backup-${Date.now()}.json`,'application/json',file=>{file.create();file.write(JSON.stringify(data));},'Export backup');
-      })}>Export backup</Button>
+        await shareFile(`freelancer-backup-${Date.now()}.json`,'application/json',file=>{file.create();file.write(JSON.stringify(data));},'Export Backup');
+      })}>Export Backup</Button>
     </Card.Body></Card>
-    <Card><Card.Body className="gap-3"><Card.Title>Restore backup</Card.Title>
-      <Card.Description>Select a JSON backup. It replaces everything in this app except your exchange rate API key.</Card.Description>
+    <Card><Card.Body className="gap-3"><Card.Title>Restore Backup</Card.Title>
+      <Card.Description>Select a JSON backup. It replaces everything in this app except your exchange rate and AI keys, and turns Online Sync off until you connect again.</Card.Description>
       <Button variant="outline" isDisabled={form.busy} onPress={()=>void form.submit(async()=>{
         setBackup(null);setMessage('');
-        const result=await DocumentPicker.getDocumentAsync({type:['application/json','text/plain','application/octet-stream'],copyToCacheDirectory:true});
-        if(result.canceled)return;
-        const file=new File(result.assets[0].uri);
-        const validated=validateBackup(db,JSON.parse(await file.text()));
+        const picked=await pickFile();
+        if(!picked)return;
+        const validated=validateBackup(db,readJson(await picked.file.text()));
         setBackup(validated);
-      })}>Choose backup</Button>
+      })}>Choose Backup</Button>
       {backup && <>
-        <Text className="font-normal text-foreground">{Object.values(backup.tables).reduce((total,rows)=>total+rows.length,0)} records · {backup.createdAt.slice(0,10)}</Text>
-        <Button variant="danger" isDisabled={form.busy} onPress={()=>NativeAlert.alert('Replace all data?','Current data in this app will be replaced. Keep a backup first.',[{text:'Cancel',style:'cancel'},{text:'Restore',style:'destructive',onPress:()=>void form.submit(async()=>{await authenticateDevice('Restore financial backup');await restoreBackup(db,backup);setBackup(null);setMessage('Backup restored.');security.reload();})}])}>Restore backup</Button>
+        <Text className="font-normal text-foreground">{Object.values(backup.tables).reduce((total,rows)=>total+rows.length,0)} records, saved {backup.createdAt.slice(0,10)}</Text>
+        <Button variant="danger" isDisabled={form.busy} onPress={()=>showPopUp('Replace All Data?','Current data in this app will be replaced. Keep a backup first.',[{text:'Cancel',style:'cancel'},{text:'Restore',style: 'final',onPress:()=>void form.submit(async()=>{await authenticateDevice('Restore financial backup');await restoreBackup(db,backup);setBackup(null);setMessage('Backup restored.');security.reload();})}])}>Restore Backup</Button>
       </>}
     </Card.Body></Card>
     {!!form.error&&<Alert status="danger"><Alert.Indicator/><Alert.Content><Alert.Description>{form.error}</Alert.Description></Alert.Content></Alert>}

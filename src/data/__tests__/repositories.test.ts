@@ -84,6 +84,10 @@ test('migrations run once from empty, seed categories/settings, and enforce fore
     { version: 8, name: '008_project_pricing' },
     { version: 9, name: '009_invoice_service_snapshot' },
     { version: 10, name: '010_payment_receipts' },
+    { version: 11, name: '011_cash_and_split_payments' },
+    { version: 12, name: '012_sync_queue' },
+    { version: 13, name: '013_phone_appearance' },
+    { version: 14, name: '014_expense_categories' },
   ])
 
   const fkRow = db.execute<{ foreign_keys: number }>('PRAGMA foreign_keys')
@@ -329,7 +333,7 @@ test('service on two invoices is rejected by repository and SQLite unique index'
   ).toThrow()
 })
 
-test('payment immutability, triggers, single active payment, void + reversal, and replacement', async () => {
+test('payment immutability, triggers, void + reversal, and replacement', async () => {
   const { customerA, bankAed } = seedBasics()
   const project = repos.projects.create({
     name: 'Cloud Migration',
@@ -363,28 +367,6 @@ test('payment immutability, triggers, single active payment, void + reversal, an
   expect(pending.code).toBe('PAY-0001')
   expect(pending.settled_invoice_ccy).toBeNull()
 
-  // Second active payment on same invoice is blocked (repo + partial unique index)
-  await expect(
-    repos.payments.create({
-      invoice_id: invoice.id,
-      date_received: '2026-10-06',
-      bank_account_id: bankAed.id,
-      amount: toMinorUnits(100),
-      status: 'Pending',
-    }),
-  ).rejects.toThrow('This invoice already has a payment.')
-
-  expect(() =>
-    db.execute(
-      `INSERT INTO payments (
-        id, code, invoice_id, date_received, bank_account_id, amount, status,
-        created_at, updated_at, deleted_at
-      ) VALUES ('raw-dup', 'PAY-9999', ?, '2026-10-06', ?, 10000, 'Pending',
-        '2026-10-06T00:00:00Z', '2026-10-06T00:00:00Z', NULL)`,
-      [invoice.id, bankAed.id],
-    ),
-  ).toThrow()
-
   // Pending can be updated and marked Received -> writes snapshot once
   const updatedPending = await repos.payments.update(pending.id, {
     amount: toMinorUnits(4000),
@@ -400,6 +382,17 @@ test('payment immutability, triggers, single active payment, void + reversal, an
   expect(received.settled_invoice_ccy).toBe(toMinorUnits(100000))
   await expect(repos.invoices.approveShortPay(invoice.id)).rejects.toThrow('eligible shortfall')
   expect(received.project_credit).toBe(toMinorUnits(100000))
+
+  // The invoice is paid in full, so nothing more can be recorded on it
+  await expect(
+    repos.payments.create({
+      invoice_id: invoice.id,
+      date_received: '2026-10-06',
+      bank_account_id: bankAed.id,
+      amount: toMinorUnits(100),
+      status: 'Pending',
+    }),
+  ).rejects.toThrow('This invoice is already paid in full.')
 
   // Received payment update & delete rejected by repository AND SQLite triggers
   await expect(
@@ -624,7 +617,7 @@ test('migrations 002 to 004 upgrade a version 1 database and keep paid invoices 
     VALUES ('e1', '2026-12', 5000, 700, ?, ?)`, [at, at])
   db.execute(`INSERT INTO settings (key, value, created_at, updated_at) VALUES ('opening_savings_inr', '250000', ?, ?)`, [at, at])
 
-  expect(await runMigrations(db)).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10])
+  expect(await runMigrations(db)).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14])
   expect(await runMigrations(db)).toEqual([])
 
   // An INR invoice paid ⃃40 into a dirham bank: the payment keeps AED and the invoice gains AED 40 as its
