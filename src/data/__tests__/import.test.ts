@@ -193,12 +193,12 @@ test('cash accounts, switches, transfers and dated expenses import once', async 
       ['2026-03-01', 'BNK-AED', 'CSH-AED', 500, null, null], ['2026-03-01', 'BNK-AED', 'CSH-AED', 500, null, 'Same again'],
       ['2026-03-02', 'BNK-AED', 'BNK-INR', 692, 18000, 'Remittance'], ['2026-03-03', 'BNK-AED', 'BNK-INR', 10, null, null], ['2026-03-04', 'BNK-AED', 'NOPE', 10, null, null]],
     'Expenses by Date': [['Expense date', 'Description', 'Paid from bank code', 'Amount', 'Expense type', 'Category'],
-      ['2026-03-05', 'Domain', 'CSH-AED', 85, 'Freelance', 'Hosting'], ['2026-03-05', 'Bus', 'CSH-AED', 70, 'personal', 'travel']],
+      ['2026-03-05', 'Domain', 'CSH-AED', 85, 'Freelance', 'Hosting'], ['2026-03-05', 'Bus', 'CSH-AED', 70, 'personal', 'travel'], ['2026-03-05', 'Email', 'CSH-AED', 10, 'Business', 'Hosting']],
     Banks: [['nothing here']], Customers: [], Projects: [], Services: [], 'Time logs': [], Invoices: [], Payments: [], Expenses: [], Settings: [],
   }))
   expect(ignored).toEqual(['Banks', 'Notes'])
   const report = await importTables(db, tables, true)
-  expect(added(report)).toEqual({ banks: 3, transfers: 3, expenseItems: 2 })
+  expect(added(report)).toEqual({ banks: 3, transfers: 3, expenseItems: 3 })
   expect(report.issues).toEqual([
     { sheet: 'Transfers', row: 5, message: 'Amount received is needed when the accounts hold different currencies.' },
     { sheet: 'Transfers', row: 6, message: 'Bank code NOPE is not in the Payment Methods sheet or the app.' },
@@ -206,9 +206,9 @@ test('cash accounts, switches, transfers and dated expenses import once', async 
   const r = createRepositories(db)
   expect(r.bankAccounts.list().map(row => [row.code, row.kind, row.show_on_dashboard])).toEqual([['BNK-AED', 'bank', 1], ['BNK-INR', 'bank', 0], ['CSH-AED', 'cash', 1]])
   expect(r.bankTransfers.list().find(row => row.notes === 'Remittance')).toMatchObject({ sent_amount: 69_200, received_amount: 1_800_000 })
-  expect(r.expenseItems.list().map(row => [row.description, row.kind, row.currency]).sort()).toEqual([['Bus', 'personal', 'AED'], ['Domain', 'freelance', 'AED']])
+  expect(r.expenseItems.list().map(row => [row.description, row.kind, row.currency]).sort()).toEqual([['Bus', 'personal', 'AED'], ['Domain', 'freelance', 'AED'], ['Email', 'freelance', 'AED']])
   const spentOn = new Map(r.expenseCategories.list().map(row => [row.id, row.name]))
-  expect(r.expenseItems.list().map(row => spentOn.get(row.category_id!)).sort()).toEqual(['Hosting', 'Travel'])
+  expect(r.expenseItems.list().map(row => spentOn.get(row.category_id!)).sort()).toEqual(['Hosting', 'Hosting', 'Travel'])
   const again = await importTables(db, tables, true)
   expect(Object.values(added(again)).every(count => count === 0)).toBe(true)
   expect(again.counts.find(sheet => sheet.key === 'transfers')!.existing).toBe(3)

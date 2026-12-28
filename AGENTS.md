@@ -1,4 +1,4 @@
-# Freelancer Tracker
+# Toucan
 
 - `mobile/` is the app: Expo, React Native, HeroUI Native and Uniwind. Read [mobile/AGENTS.md](mobile/AGENTS.md) before changing it. It uses npm (`package-lock.json`).
 - `src/` is the logic the app imports: `domain` (calculations), `data` (SQLite schema, repositories, import, backup) and `pdf` (invoice HTML). Keep it free of React Native imports so its tests run in Bun.

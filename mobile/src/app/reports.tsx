@@ -46,7 +46,7 @@ export default function ReportsScreen() {
     <Card className="bg-ink-500"><Card.Body className="gap-3">
       <Text className="font-normal text-silver-300">Current Balance</Text>
       <Text className="font-display text-snow-500 text-3xl" adjustsFontSizeToFit numberOfLines={1}>{money(report.balance)}</Text>
-      {([['Opening Balance', report.opening], ['Received from Clients', report.received], ['Transfers In', report.incoming], ['Freelance and Project Costs', -report.business], ['Personal Spending', -report.personal], ['Transfers Out', -report.outgoing]] as const)
+      {([['Opening Balance', report.opening], ['Received from Clients', report.received], ['Transfers In', report.incoming], ['Business and Project Costs', -report.business], ['Personal Spending', -report.personal], ['Transfers Out', -report.outgoing]] as const)
         .filter(([label, amount]) => amount || !label.startsWith('Transfers')).map(([label, amount]) => <View key={label} className="flex-row justify-between gap-2"><Text className="flex-1 font-normal text-silver-300">{label}</Text><Text className="font-semibold text-snow-500">{money(amount || 0)}</Text></View>)}
     </Card.Body></Card>
     {chosen.length > 1 && <ListGroup>{chosen.map((account, index) => <View key={account.id}>{index > 0 && <Separator className="mx-4"/>}<ListGroup.Item accessibilityHint="Shows the report for this account" onPress={() => setChoice(account.id)}>
@@ -59,7 +59,7 @@ export default function ReportsScreen() {
     <Text className="font-display text-foreground text-xl">Month by Month</Text>
     {!months.length && <Text className="font-normal text-muted">No money has moved here yet.</Text>}
     {months.slice().reverse().map(row => <Card key={row.month}><Card.Body className="gap-2"><Card.Title>{monthName(row.month)}</Card.Title>
-      {([['Received from Clients', row.received], ['Transfers In', row.incoming], ['Freelance and Project Costs', -row.business], ['Personal Spending', -row.personal], ['Transfers Out', -row.outgoing]] as const)
+      {([['Received from Clients', row.received], ['Transfers In', row.incoming], ['Business and Project Costs', -row.business], ['Personal Spending', -row.personal], ['Transfers Out', -row.outgoing]] as const)
         .filter(([, amount]) => amount).map(([label, amount]) => <View key={label} className="flex-row justify-between gap-2"><Text className="flex-1 font-normal text-muted">{label}</Text><Text className="font-semibold text-foreground">{money(amount)}</Text></View>)}
       <Separator/>
       <View className="flex-row justify-between gap-2"><Text className="flex-1 font-normal text-muted">Balance at Month End</Text><Text className="font-semibold text-foreground">{money(row.closing)}</Text></View>

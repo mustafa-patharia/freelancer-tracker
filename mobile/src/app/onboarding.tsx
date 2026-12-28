@@ -20,7 +20,7 @@ const FEATURES = [
   { title: 'Know Where Your Money Is', text: 'See every bank account and your cash, what you received, what you spent and what is left. Your records stay on this phone.', art: onboardingArt.welcome },
   { title: 'Keep Your Work Together', text: 'Clients, projects, services and the hours you log, all linked to each other.', art: onboardingArt.work },
   { title: 'Invoice and Get Paid', text: 'Send invoices as PDFs in any of eight currencies, then record each payment with its receipt.', art: onboardingArt.invoices },
-  { title: 'See What You Spend', text: 'Track freelance, project and personal expenses, and the bills you still have to pay.', art: onboardingArt.spending },
+  { title: 'See What You Spend', text: 'Track business, project and personal expenses, and the bills you still have to pay.', art: onboardingArt.spending },
 ];
 const STEPS = [
   { title: 'Your Business', text: 'These details appear at the top of your invoices. Every field is optional.' },

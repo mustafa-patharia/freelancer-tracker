@@ -136,7 +136,10 @@ function parseCell(column: TemplateColumn, value: unknown): { value: Clean[strin
       return CURRENCIES.includes(code) ? { value: code } : bad(`"${text}" is not one of ${CURRENCIES.join(', ')}.`)
     }
     case 'choice': {
-      const choice = column.choices!.find(option => option.toLowerCase() === text.toLowerCase())
+      // Templates downloaded before the rename say Freelance where new ones say Business.
+      const typed = text.toLowerCase()
+      const wanted = column.key === 'type' && typed === 'freelance' ? 'business' : typed
+      const choice = column.choices!.find(option => option.toLowerCase() === wanted)
       return choice ? { value: choice } : bad(`"${text}" is not one of ${column.choices!.join(', ')}.`)
     }
     case 'codes': return { value: text.split(/[,;\n]/).map(part => part.trim()).filter(Boolean) }

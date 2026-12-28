@@ -154,7 +154,7 @@ export const TEMPLATE_SHEETS: readonly TemplateSheet[] = [
       { key: 'description', label: 'Description', kind: 'text', required: true, hint: 'What you paid for.' },
       { key: 'bank', label: 'Paid from bank code', kind: 'text', required: true, hint: 'From the Payment Methods sheet. Sets the currency.' },
       { key: 'amount', label: 'Amount', kind: 'money', required: true, hint: '' },
-      { key: 'type', label: 'Expense type', kind: 'choice', required: true, choices: ['Personal', 'Freelance'], hint: 'Personal or Freelance.' },
+      { key: 'type', label: 'Expense type', kind: 'choice', required: true, choices: ['Personal', 'Business'], hint: 'Personal or Business.' },
       { key: 'category', label: 'Category', kind: 'text', hint: 'Created if it does not exist yet.' },
     ],
   },

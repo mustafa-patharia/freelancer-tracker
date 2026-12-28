@@ -26,7 +26,7 @@ export function invoiceDocument(input: InvoiceContent) {
   for (const payment of receipts) received.set(payment.currency, (received.get(payment.currency) ?? 0) + payment.amount)
   const amount = (value: number, currency: Currency = invoice.currency): Money => ({ value, currency })
   const milestone = invoice.invoice_pct == null ? null : (invoice.invoice_pct * 100).toFixed(2).replace(/\.?0+$/, '') + '%'
-  const work = [project && `Freelance services – ${project.name}`, ...services.map(service => `${service.description} (${service.service_month})`)]
+  const work = [project && `Professional services – ${project.name}`, ...services.map(service => `${service.description} (${service.service_month})`)]
   const text = (...values: (string | null | undefined)[]) => values.filter((value): value is string => !!value)
   const contact = (...values: (string | null | undefined)[]) => text(...values).join(' | ')
   const totals: { label: string; amount: Money }[] = [{ label: 'Invoice Total', amount: amount(invoice.billed_amount) }]
@@ -43,13 +43,13 @@ export function invoiceDocument(input: InvoiceContent) {
   return {
     title: calc.pdf_title, code: invoice.code, date: invoice.invoice_date, currency: invoice.currency,
     paid, status: paid ? 'Paid' : calc.status === 'PARTIALLY PAID' ? 'Partially Paid' : 'Unpaid',
-    from: text(profile.name, profile.professional_title || 'Independent Freelancer', profile.billing_address,
+    from: text(profile.name, profile.professional_title || 'Independent Professional', profile.billing_address,
       contact(profile.billing_email, profile.phone), profile.tax_id ? `${profile.tax_id_label || 'Tax ID'}: ${profile.tax_id}` : null, profile.website),
     billTo: text(customer.billing_name || customer.client_name, customer.billing_address,
       contact(customer.billing_email, customer.mobile), customer.tax_id ? `Tax ID: ${customer.tax_id}` : null, customer.website),
     milestone,
     items: [
-      { description: text(...work.map(item => item || null)).join(' + ') || 'Freelance services', milestone, amount: amount(invoice.billed_amount - (invoice.reimbursement_amount ?? 0)) },
+      { description: text(...work.map(item => item || null)).join(' + ') || 'Professional services', milestone, amount: amount(invoice.billed_amount - (invoice.reimbursement_amount ?? 0)) },
       ...(input.reimbursements ?? []).map(item => ({ description: `${item.description} (reimbursable)`, milestone: null, amount: amount(item.project_amount ?? 0) })),
     ],
     totals,

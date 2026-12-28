@@ -17,7 +17,7 @@ export const BankInsights = memo(function BankInsights({data,currency,month,acco
   const [orange,surface]=useThemeColor(['warning','surface']);
   const [violet,neutral,edge]=useCSSVariable(['--color-violet-500','--color-mark-neutral','--color-mark-edge']).map(String);
   const spending = [
-    {label:'Freelance & Other Business',value:data.business,color:violet},
+    {label:'Business',value:data.business,color:violet},
     {label:'Project Costs',value:data.project,color:neutral},
     {label:'Personal',value:data.personal,color:orange},
   ];

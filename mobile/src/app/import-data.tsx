@@ -32,7 +32,7 @@ export default function ImportDataScreen(){
  if(preview&&complete)return <ImportComplete report={preview.report} fileName={preview.name} error={form.error} busy={form.busy} onChooseAnother={choose}/>;
  return <ScrollView className="flex-1 bg-background" contentContainerClassName="px-5 pt-4 gap-4 pb-8">
  {!preview&&<Card><Card.Body className="gap-3"><Card.Title>Import Spreadsheet Data</Card.Title><Card.Description>Download the existing import template, fill in the sheets you need, then select the workbook or a CSV.</Card.Description><Button variant="outline" isDisabled={form.busy} onPress={()=>void form.submit(async()=>{
-   await shareFile('Freelancer_Tracker_Import_Template.xlsx',MIME,file=>{file.create();file.write(buildTemplate(),{encoding:'base64'});});
+   await shareFile('Toucan_Import_Template.xlsx',MIME,file=>{file.create();file.write(buildTemplate(),{encoding:'base64'});});
  })}>Share Import Template</Button>
  <Button isDisabled={form.busy} onPress={choose}>Choose Spreadsheet</Button></Card.Body></Card>}
  {preview&&<><Text className="font-display text-xl text-foreground">Review Import</Text><Text className="font-normal text-muted">{preview.name}</Text>

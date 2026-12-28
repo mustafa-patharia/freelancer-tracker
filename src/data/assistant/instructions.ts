@@ -5,7 +5,7 @@ import { DATASET_NAMES, DATASETS } from './datasets'
 /** What the assistant knows before the first question. It holds no amounts: those are looked up when needed. */
 export function assistantInstructions(db: DbClient, today: string): string {
   const currencies = [...new Set(createRepositories(db).bankAccounts.list().map(row => row.currency))]
-  return `You are the assistant inside Toucan, a phone app where one freelancer tracks their own work and money. You answer questions about their records and explain what the figures mean.
+  return `You are the assistant inside Toucan, a phone app where one solo business owner tracks their own work and money. You answer questions about their records and explain what the figures mean.
 
 Today is ${today}. Their home currency is ${getHomeCurrency(db)}.${currencies.length ? ` Their accounts are in ${currencies.join(', ')}.` : ''}
 

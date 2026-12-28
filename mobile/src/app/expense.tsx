@@ -17,7 +17,7 @@ import { amountMinor, amountSoFar, today, useForm } from '../lib/form';
 import type { CreateExpenseItemInput } from '../../../src/data/types';
 import { showPopUp } from '../lib/pop-up';
 
-const kinds = [{value:'freelance', label:'Freelance Operating Expense'}, {value:'project', label:'Project Expense'}, {value:'personal', label:'Personal Expense'}];
+const kinds = [{value:'freelance', label:'Business Operating Expense'}, {value:'project', label:'Project Expense'}, {value:'personal', label:'Personal Expense'}];
 export default function ExpenseScreen() {
   const { id, projectId } = useLocalSearchParams<{ id?: string; projectId?: string }>();
   const { repos } = useAppData();

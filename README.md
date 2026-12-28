@@ -1,7 +1,7 @@
 <div align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/cover-dark.png">
-    <img src="docs/media/cover-light.png" alt="Toucan. Run your business, all in one place." width="960">
+    <img src="docs/media/cover-light.png" alt="Toucan. Your solo business, all in one place." width="960">
   </picture>
 
   <p><strong>Manage client projects, invoices, billing, and finances for your business on iOS and Android.</strong></p>

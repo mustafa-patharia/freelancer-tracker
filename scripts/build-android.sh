@@ -21,5 +21,5 @@ env "ORG_GRADLE_PROJECT_android.injected.signing.store.file=$(value storeFile)" 
   ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon --max-workers=4
 
 mkdir -p ../../release
-cp app/build/outputs/apk/release/app-release.apk "../../release/Freelancer_Tracker_v$VERSION.apk"
-echo "Built release/Freelancer_Tracker_v$VERSION.apk"
+cp app/build/outputs/apk/release/app-release.apk "../../release/Toucan_v$VERSION.apk"
+echo "Built release/Toucan_v$VERSION.apk"

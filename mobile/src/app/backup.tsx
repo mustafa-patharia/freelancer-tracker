@@ -25,7 +25,7 @@ export default function BackupScreen() {
       <Card.Description>Share a JSON file of your financial data, payment receipts included. Your exchange rate and AI keys are left out. Keep the file somewhere private.</Card.Description>
       <Button isDisabled={form.busy} onPress={()=>void form.submit(async()=>{
         const data=await makeBackup(db);
-        await shareFile(`freelancer-backup-${Date.now()}.json`,'application/json',file=>{file.create();file.write(JSON.stringify(data));},'Export Backup');
+        await shareFile(`toucan-backup-${Date.now()}.json`,'application/json',file=>{file.create();file.write(JSON.stringify(data));},'Export Backup');
       })}>Export Backup</Button>
     </Card.Body></Card>
     <Card><Card.Body className="gap-3"><Card.Title>Restore Backup</Card.Title>

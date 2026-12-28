@@ -276,7 +276,7 @@ Layout, following the spreadsheet's Invoice Template:
 2. **From**: name, title, address, email | phone, tax ID label + value, website.
 3. **Bill to**: billing name, address, email | mobile, tax ID, website.
 4. Invoice date, billed in (currency).
-5. Line table: description (`Freelance services - <project>` and `<service description> (<Mon YYYY>)` joined by ` + `), Qty % (only for project invoices), Project fee (contract currency, project invoices only), Amount.
+5. Line table: description (`Professional services - <project>` and `<service description> (<Mon YYYY>)` joined by ` + `), Qty % (only for project invoices), Project fee (contract currency, project invoices only), Amount.
 6. Totals: bonus (if any), invoice total, amount received (if any), balance due, status.
 7. When Unpaid and the invoice is INR with a UPI ID on the pay-to bank: "UPI ID <id>".
 8. When Unpaid, the invoice is not in the home currency and its rates cover both: "Reference equivalent: <home amount>" and "Invoice-date rate: 1 <invoice currency> = <home symbol>x".
@@ -300,7 +300,7 @@ Floating dark pill tab bar, 4 tabs, plus one lime **+** button. The area behind 
 |---|---|
 | Home | Balance hero card, quick actions, this month vs last, attention list, savings streak |
 | Work | Projects (filter chips by counts-as and status), Services, time logs |
-| Money | Invoices (chips: Unpaid, Partially paid, Paid), Payments history, Expenses (chips: Freelance, Project, Personal; old monthly totals in their own list below) |
+| Money | Invoices (chips: Unpaid, Partially paid, Paid), Payments history, Expenses (chips: Business, Project, Personal; old monthly totals in their own list below) |
 | More | Ask AI, Customers, Payment Methods (Transfers inside), Vendor Bills, Reports, Settings |
 
 **Settings** is a list of rows only: Business Details, Tracking Preferences, Lists (Project Categories, Expense Categories), Exchange Rates, Appearance, Security, Online Sync, AI Assistant, Import Spreadsheet, Backup and Restore, Reset All Data. Each row shows its current value and opens its own screen, where the fields and the Save button are. Never put a field directly on the Settings page. Rows in a sub-list like this have no icons; only the main More list does. A screen that asks for a key shows the site's address as a link to tap (`SiteLink`), beside short steps for getting the key.
@@ -464,7 +464,7 @@ Each of these is used only where it carries meaning:
 
 ## Android Release
 
-`scripts/build-android.sh` generates the Android project, builds the signed APK and saves it as `release/Freelancer_Tracker_v<version>.apk`. It needs Java 17 and the Android SDK.
+`scripts/build-android.sh` generates the Android project, builds the signed APK and saves it as `release/Toucan_v<version>.apk`. It needs Java 17 and the Android SDK.
 
 - `mobile/android` is generated and ignored by git. Change `mobile/app.json` instead.
 - The signing key and passwords are read from `~/.android/freelancer-tracker/signing.properties`, outside the repo. Every update must use the same key, or phones refuse to install it over the old version.
@@ -507,7 +507,7 @@ balance, without creating income or expense. Receipts post to their actual bank;
 expenses post to the selected bank; transfers debit the source and credit the
 destination with the stored received amount. Transfer rates may be explicitly
 entered or taken from the latest rate API; they are saved rather than revalued.
-Expenses are individual purchases of three kinds: freelance operational,
+Expenses are individual purchases of three kinds: business operational,
 project, or personal. One checkbox, Include in Quoted Fee (checked at first), decides
 whether a project expense is included in the quote (reduces
 net earnings, leaves quotation intact) or excluded (eligible for client

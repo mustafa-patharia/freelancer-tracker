@@ -34,7 +34,7 @@ export const DATASETS = {
 export type DatasetName = keyof typeof DATASETS
 export const DATASET_NAMES = Object.keys(DATASETS) as DatasetName[]
 
-const TYPES = { personal: 'Personal', freelance: 'Freelance', project: 'Project', business: 'Freelance' } as const
+const TYPES = { personal: 'Personal', freelance: 'Business', project: 'Project', business: 'Business' } as const
 const month = (date: string) => date.slice(0, 7)
 const day = (date: string | null) => date ? { date, month: month(date), year: date.slice(0, 4) } : { date: null, month: null, year: null }
 
@@ -87,7 +87,7 @@ export function readDataset(db: DbClient, name: DatasetName, today: string): Dat
         const bill = bills.get(row.bill_id)
         return bill ? [{ ...day(row.payment_date), description: `${bill.vendor}: ${bill.description}`, type: TYPES[bill.kind], category: null, project: null, account: account.get(row.bank_account_id) ?? null, currency: row.currency, amount: row.amount }] : []
       })
-      const totals = r.expenses.list().flatMap(row => ([['Personal', row.personal], ['Freelance', row.business]] as const).filter(([, amount]) => amount !== 0).map(([type, amount]) => ({
+      const totals = r.expenses.list().flatMap(row => ([['Personal', row.personal], ['Business', row.business]] as const).filter(([, amount]) => amount !== 0).map(([type, amount]) => ({
         date: null, month: row.month, year: row.month.slice(0, 4), description: row.notes || 'Monthly total', type, category: null, project: null, account: account.get(row.bank_account_id ?? '') ?? null, currency: row.currency, amount })))
       return [...items, ...paidBills, ...totals]
     }

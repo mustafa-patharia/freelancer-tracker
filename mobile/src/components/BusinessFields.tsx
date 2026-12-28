@@ -11,7 +11,7 @@ export const BUSINESS_KEYS = Object.keys(BUSINESS_FIELDS) as BusinessKey[];
 
 /** The saved business details, ready for a form. */
 export function businessValues(saved: Record<string, string | null>) {
-  return Object.fromEntries(BUSINESS_KEYS.map(key => [key, saved[key] ?? (key === 'professional_title' ? 'Independent Freelancer' : '')])) as Record<BusinessKey, string>;
+  return Object.fromEntries(BUSINESS_KEYS.map(key => [key, saved[key] ?? (key === 'professional_title' ? 'Independent Professional' : '')])) as Record<BusinessKey, string>;
 }
 
 type Props = { keys?: readonly BusinessKey[]; values: Record<BusinessKey, string>; onChange: (key: BusinessKey, value: string) => void };
