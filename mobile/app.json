@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Freelancer Tracker",
+    "name": "Toucan",
     "slug": "mobile",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -38,7 +38,7 @@
       [
         "expo-local-authentication",
         {
-          "faceIDPermission": "Allow Freelancer Tracker to authenticate access to your financial data."
+          "faceIDPermission": "Allow Toucan to authenticate access to your financial data."
         }
       ]
     ],

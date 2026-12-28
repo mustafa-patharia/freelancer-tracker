@@ -1,6 +1,6 @@
-# Freelancer Tracker: Build Spec
+# Toucan build specification
 
-An Android app that replaces the Freelance Finance Tracker spreadsheet. It tracks customers, projects, services, invoices and payments, and monthly expenses, in eight currencies with totals in one home currency. All data stays on the phone, and Online Sync can keep a copy in the person's own Supabase project. If the person connects the AI Assistant, the records each question needs are sent to the AI they chose.
+A companion for freelancers on iOS and Android that replaces the Freelance Finance Tracker spreadsheet. It tracks customers, projects, services, invoices and payments, and monthly expenses, in eight currencies with totals in one home currency. All data stays on the phone, and Online Sync can keep a copy in the person's own Supabase project. If the person connects the AI Assistant, the records each question needs are sent to the AI they chose.
 
 The spreadsheet is the source of truth for behaviour. When this spec and the spreadsheet disagree, raise it; do not guess.
 

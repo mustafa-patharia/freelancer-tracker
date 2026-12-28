@@ -1,18 +1,18 @@
 <div align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/cover-dark.png">
-    <img src="docs/media/cover-light.png" alt="Freelancer Tracker. Projects, invoices and money in one place." width="960">
+    <img src="docs/media/cover-light.png" alt="Toucan. Your freelance companion." width="960">
   </picture>
 
-  <p><strong>A local-first Android app for freelance work and finances.</strong></p>
-  <p>Track what you quoted, what you billed, what arrived, and where it went.</p>
+  <p><strong>A companion for freelancers on iOS and Android.</strong></p>
+  <p>Manage client work, send invoices, and see what you’re owed and what you’ve been paid.</p>
 
   <p>
-    <a href="https://github.com/mustafa-patharia/freelancer-tracker/releases/tag/v1.2.3"><img alt="Get the Android preview" src="https://img.shields.io/badge/Android-Get_the_APK-B1FA63?style=for-the-badge&amp;logo=android&amp;logoColor=B1FA63&amp;labelColor=243837"></a>
+    <a href="https://github.com/mustafa-patharia/freelancer-tracker/releases"><img alt="Browse releases" src="https://img.shields.io/badge/GitHub-Releases-B1FA63?style=for-the-badge&amp;logo=github&amp;labelColor=243837"></a>
     <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/License-MIT-B2A1FF?style=for-the-badge&amp;labelColor=243837"></a>
   </p>
 
-  <p><a href="#features">Features</a> · <a href="#install-on-android">Install</a> · <a href="#develop-locally">Development</a> · <a href="docs/SPEC.md">Specification</a></p>
+  <p><a href="#features">Features</a> · <a href="#availability">Availability</a> · <a href="#develop-locally">Development</a> · <a href="docs/SPEC.md">Specification</a></p>
 </div>
 
 ## Features
@@ -42,17 +42,18 @@ SQLite keeps your records on your device by default. Optional sync uses your own
 
 </details>
 
-## Install on Android
+## Availability
 
-1. Open the [v1.2.3 Android preview](https://github.com/mustafa-patharia/freelancer-tracker/releases/tag/v1.2.3).
-2. Under **Assets**, download `Freelancer_Tracker_v1.2.3.apk` for ARM64 Android devices.
-3. Open the APK on your phone and follow Android’s installation prompts. If you already use the app, export a backup before upgrading.
+| Platform | How to try Toucan |
+| --- | --- |
+| **iOS** | Run it from source with Xcode. A public iOS build is pending. |
+| **Android** | Download the signed APK from the [v1.2.3 Android preview](https://github.com/mustafa-patharia/freelancer-tracker/releases/tag/v1.2.3). This earlier build installs as **Freelancer Tracker**. |
 
-The release page includes the build details and SHA-256 checksum.
+See [Releases](https://github.com/mustafa-patharia/freelancer-tracker/releases) for build details and installation instructions.
 
 ## Develop locally
 
-Install [Bun](https://bun.sh), Node.js with npm, and the Android SDK. Start an Android emulator or connect a device with USB debugging enabled.
+Install [Bun](https://bun.sh) and Node.js with npm. Use Xcode on macOS for iOS development, or the Android SDK for Android development.
 
 ```bash
 git clone https://github.com/mustafa-patharia/freelancer-tracker.git
@@ -60,8 +61,9 @@ cd freelancer-tracker
 bun install
 cd mobile
 npm ci
-npm run android
 ```
+
+Run `npm run ios` for the iOS simulator or `npm run android` for an Android emulator or connected device.
 
 Run `bun test` and `bun run typecheck` from the repository root. Run `npm run typecheck` and `npm run lint` from `mobile/`.
 

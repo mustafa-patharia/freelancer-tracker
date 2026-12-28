@@ -135,10 +135,10 @@ export default function RootLayout() {
             <Modal visible={locked} animationType="none" onRequestClose={()=>{}} statusBarTranslucent={false}>
               <View className="flex-1 bg-background items-center justify-center gap-5 p-8" accessibilityViewIsModal>
                 <SvgXml xml={mark.xml} width={112} height={112}/>
-                <Text accessibilityRole="header" className="font-display text-foreground text-3xl text-center">Freelancer Tracker</Text>
+                <Text accessibilityRole="header" className="font-display text-foreground text-3xl text-center">Toucan</Text>
                 <Text className="font-normal text-muted text-center">Unlock with your device credentials.</Text>
                 {!!lockError&&<Alert status="danger"><Alert.Content><Alert.Description>{lockError}</Alert.Description></Alert.Content></Alert>}
-                <Button isDisabled={unlocking} onPress={()=>{setUnlocking(true);setLockError('');authenticateDevice('Unlock Freelancer Tracker').then(()=>{setOpened(true);setLocked(false);},e=>setLockError(e instanceof Error?e.message:'Authentication failed.')).finally(()=>setUnlocking(false));}}>{unlocking?'Authenticating…':'Unlock'}</Button>
+                <Button isDisabled={unlocking} onPress={()=>{setUnlocking(true);setLockError('');authenticateDevice('Unlock Toucan').then(()=>{setOpened(true);setLocked(false);},e=>setLockError(e instanceof Error?e.message:'Authentication failed.')).finally(()=>setUnlocking(false));}}>{unlocking?'Authenticating…':'Unlock'}</Button>
               </View>
             </Modal>
           </SecurityContext.Provider>

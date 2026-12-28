@@ -105,7 +105,7 @@ export function readWorkbook(base64: string): ReadResult {
 export function buildTemplate(): string {
   const book = XLSX.utils.book_new()
   const guide: (string | null)[][] = [
-    ['Freelancer Tracker import template'],
+    ['Toucan import template'],
     ['Fill in the sheets you need and leave the rest empty. Keep the header row as it is.'],
     ['Records link by code: a project names its customer code, a payment names its invoice number.'],
     ['Importing the same file twice adds nothing twice: rows already in the app are skipped.'],

@@ -11,7 +11,7 @@ import { authenticateDevice,useSecurity } from '../lib/security';
 import { showPopUp } from '../lib/pop-up';
 
 function readJson(text: string) {
-  try { return JSON.parse(text); } catch { throw new Error('This file is not a Freelancer Tracker backup.'); }
+  try { return JSON.parse(text); } catch { throw new Error('This file is not a Toucan backup.'); }
 }
 
 export default function BackupScreen() {
