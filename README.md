@@ -1,7 +1,7 @@
 <div align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/cover-dark.png">
-    <img src="docs/media/cover-light.png" alt="Toucan. Your freelance business, all in one place." width="960">
+    <img src="docs/media/cover-light.png" alt="Toucan. Your work and finances, all in one place." width="960">
   </picture>
 
   <p><strong>Manage projects, client work, invoicing, billing, and finances on iOS and Android.</strong></p>
@@ -46,7 +46,7 @@ SQLite keeps your records on your device by default. Optional sync uses your own
 | Platform | How to try Toucan |
 | --- | --- |
 | **iOS** | Run it from source with Xcode. A public iOS build is pending. |
-| **Android** | Download the signed APK from the [v1.2.3 Android preview](https://github.com/mustafa-patharia/freelancer-tracker/releases/tag/v1.2.3). This earlier build installs as **Freelancer Tracker**. |
+| **Android** | Download the signed APK from the [v1.2.3 Android preview](https://github.com/mustafa-patharia/freelancer-tracker/releases/tag/v1.2.3). This build installs under the previous app name. |
 
 See [Releases](https://github.com/mustafa-patharia/freelancer-tracker/releases) for build details and installation instructions.
 

@@ -1,6 +1,6 @@
 # Toucan build specification
 
-Toucan brings freelance work and finances together on iOS and Android. It replaces the Freelance Finance Tracker spreadsheet. It tracks customers, projects, services, invoices and payments, and monthly expenses, in eight currencies with totals in one home currency. All data stays on the phone, and Online Sync can keep a copy in the person's own Supabase project. If the person connects the AI Assistant, the records each question needs are sent to the AI they chose.
+Toucan brings client work and finances together on iOS and Android. It replaces the original finance spreadsheet. It tracks customers, projects, services, invoices and payments, and monthly expenses, in eight currencies with totals in one home currency. All data stays on the phone, and Online Sync can keep a copy in the person's own Supabase project. If the person connects the AI Assistant, the records each question needs are sent to the AI they chose.
 
 The spreadsheet is the source of truth for behaviour. When this spec and the spreadsheet disagree, raise it; do not guess.
 
