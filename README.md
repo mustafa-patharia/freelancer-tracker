@@ -1,10 +1,10 @@
 <div align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/cover-dark.png">
-    <img src="docs/media/cover-light.png" alt="Toucan. Your work and finances, all in one place." width="960">
+    <img src="docs/media/cover-light.png" alt="Toucan. Run your business, all in one place." width="960">
   </picture>
 
-  <p><strong>Manage projects, client work, invoicing, billing, and finances on iOS and Android.</strong></p>
+  <p><strong>Manage client projects, invoices, billing, and finances for your business on iOS and Android.</strong></p>
 
   <p>
     <a href="https://github.com/mustafa-patharia/freelancer-tracker/releases"><img alt="Browse releases" src="https://img.shields.io/badge/GitHub-Releases-B1FA63?style=for-the-badge&amp;logo=github&amp;labelColor=243837"></a>
