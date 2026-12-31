@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Button, Label, TextField } from 'heroui-native';
 import { Alert, Card } from '../components/surfaces';
-import { Share, Text, View } from 'react-native';
+import { Share, View } from 'react-native';
+import { Text } from '../components/Text';
 import { SETUP_SQL } from '../../../src/data/sync';
 import { FormScroll } from '../components/FormScroll';
 import { Input } from '../components/inputs';
@@ -11,7 +12,7 @@ import { counted, useForm } from '../lib/form';
 import { clearNotes, createAccount, disconnect, readConnection, runSync, saveProject, signIn, useSyncStatus } from '../lib/sync';
 import { showPopUp } from '../lib/pop-up';
 
-const when = (iso: string | null) => iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }) : 'Not yet';
+const when = (iso: string | null) => iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }) : 'None';
 
 /** One step at a time: the project, then signing in, then the sync itself. */
 export default function OnlineSyncScreen() {
@@ -29,7 +30,7 @@ export default function OnlineSyncScreen() {
   const leave = () => void form.submit(async () => { await disconnect(db); setConfirm(false); refresh(); });
   const error = form.error || status.error;
 
-  return <FormScroll className="flex-1 bg-background" contentContainerClassName="px-5 pt-4 gap-4 pb-8">
+  return <FormScroll className="flex-1 bg-background" contentContainerClassName="px-4 pt-4 gap-4 pb-8">
     {step === 'project' && <>
       <Card><Card.Body className="gap-3">
         <Card.Title>1. Set Up Supabase</Card.Title>
@@ -62,7 +63,7 @@ export default function OnlineSyncScreen() {
     </Card.Body></Card>}
 
     {!!error && <Alert status="danger"><Alert.Content><Alert.Description>{error}</Alert.Description></Alert.Content></Alert>}
-    {confirm && step === 'account' && <Alert status="success"><Alert.Content><Alert.Title>Check Your Email</Alert.Title><Alert.Description>Open the link from Supabase, then come back and sign in. The page it opens may not load, and that is fine.</Alert.Description></Alert.Content></Alert>}
+    {confirm && step === 'account' && <Alert status="success"><Alert.Content><Alert.Title>Email Confirmation</Alert.Title><Alert.Description>Open the link from Supabase, then come back and sign in. The page it opens may not load, and that is fine.</Alert.Description></Alert.Content></Alert>}
     {step === 'sync' && !!status.notes.length && <Alert status="warning"><Alert.Content><Alert.Title>Changed While Syncing</Alert.Title><Alert.Description>{status.notes.join('\n')}</Alert.Description></Alert.Content></Alert>}
 
     {step === 'project' && <Button isDisabled={form.busy} onPress={() => void form.submit(async () => { await saveProject(db, form.values.project, form.values.key); refresh(); })}>{form.busy ? 'Checking…' : 'Connect Project'}</Button>}
@@ -73,9 +74,9 @@ export default function OnlineSyncScreen() {
     </>}
     {step === 'sync' && (status.choose ? <>
       <Button isDisabled={status.busy} onPress={() => void start('merge')}>Keep Both</Button>
-      <Button variant="outline" isDisabled={status.busy} onPress={() => showPopUp('Replace This Phone’s Records?', 'Everything on this phone is replaced by the online copy. Export a backup first if you may need it.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Replace', style: 'final', onPress: () => void start('receive') }])}>Use Online Copy</Button>
+      <Button variant="outline" isDisabled={status.busy} onPress={() => showPopUp('Replace Records', 'Everything on this phone is replaced by the online copy. Export a backup first if you may need it.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Replace', style: 'final', onPress: () => void start('receive') }])}>Use Online Copy</Button>
     </> : <Button isDisabled={status.busy} onPress={() => void start()}>{status.busy ? 'Syncing…' : 'Sync Now'}</Button>)}
-    {step === 'sync' && <Button variant="ghost" isDisabled={form.busy || status.busy} onPress={() => showPopUp('Disconnect This Phone?', 'Your records stay on this phone and online. They stop updating each other.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Disconnect', style: 'destructive', onPress: leave }])}>Disconnect</Button>}
+    {step === 'sync' && <Button variant="ghost" isDisabled={form.busy || status.busy} onPress={() => showPopUp('Disconnect Phone', 'Your records stay on this phone and online. They stop updating each other.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Disconnect', style: 'destructive', onPress: leave }])}>Disconnect</Button>}
   </FormScroll>;
 }
 

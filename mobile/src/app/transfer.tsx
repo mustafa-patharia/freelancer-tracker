@@ -1,3 +1,4 @@
+import { showDate } from '../lib/dates';
 import { CoverGap, useCover } from '../components/CoverGap';
 import { Dropdown } from '../components/Dropdown';
 import { FormScroll } from '../components/FormScroll';
@@ -9,7 +10,7 @@ import { useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Button, Label, TextField } from 'heroui-native';
 import { Alert, Card } from '../components/surfaces';
-import { Text } from 'react-native';
+import { Text } from '../components/Text';
 import { crossRate, formatMoney, transferReceipt } from '../../../src/domain';
 import { getDailyRates } from '../../../src/data/fx/fxService';
 import { accountName } from '../lib/accounts';
@@ -42,13 +43,13 @@ export default function TransferScreen() {
     if (values.date > today()) { form.setError('Transfer date cannot be in the future.'); return; }
     void save();
   };
-  return <FormScroll className="flex-1 bg-background" contentContainerClassName="px-5 pt-4 gap-4 pb-8">
+  return <FormScroll className="flex-1 bg-background" contentContainerClassName="px-4 pt-4 gap-4 pb-8">
     {banks.length < 2 && <Alert status="warning"><Alert.Indicator /><Alert.Content><Alert.Title>Two Accounts Required</Alert.Title><Alert.Description>Add at least two accounts, such as a bank account and cash.</Alert.Description></Alert.Content></Alert>}
     {banks.length < 2 && <Button onPress={() => router.push('/bank')}>Add Account</Button>}
     <Card><Card.Body className="gap-4">
       {(['from','to'] as const).map(key => {
         const options = bankOptions.filter(option => option.value !== (key === 'from' ? values.to : values.from));
-        return <Dropdown key={key} label={key === 'from' ? 'From' : 'To'} placeholder="Choose Account" options={options} value={values[key]} disabled={busy} onChange={value => { change(key, value); setQuote(null); }}/>;
+        return <Dropdown key={key} label={key === 'from' ? 'From' : 'To'} placeholder="Select" options={options} value={values[key]} disabled={busy} onChange={value => { change(key, value); setQuote(null); }}/>;
       })}
       {from && <Text className="font-normal text-sm text-muted">{`Available in ${accountName(from)}: ${formatMoney(cover.available, from.currency)}`}</Text>}
       <MoneyField label="Amount Sent" currency={from?.currency} value={values.amount} onChange={v=>change('amount',v)} required/>
@@ -65,7 +66,7 @@ export default function TransferScreen() {
               if (!receivedRate) throw new Error('No valid rate for these currencies.');
               setQuote({ pair, rate: receivedRate, date: result.date });
             })}>Fetch Latest Rate</Button>
-            {quote?.pair === pair && <Text className="font-normal text-foreground">{`1 ${from.currency} = ${Number(quote.rate.toPrecision(10))} ${to.currency}, ${quote.date}`}</Text>}
+            {quote?.pair === pair && <Text className="font-normal text-foreground">{`1 ${from.currency} = ${Number(quote.rate.toPrecision(10))} ${to.currency}, ${showDate(quote.date)}`}</Text>}
             {values.date !== today() && <Text className="font-normal text-muted">API supplies today&apos;s rate. Use your actual custom exchange rate for a historical transfer.</Text>}
           </>}
       </>}

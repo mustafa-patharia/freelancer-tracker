@@ -1,4 +1,5 @@
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from './Text';
 import { SvgXml } from 'react-native-svg';
 import { onDarkArt } from '../lib/art';
 import { useDark } from '../lib/theme';
@@ -15,7 +16,7 @@ export function Illustration({ xml, short = false }: { xml: string; short?: bool
 
 export function Heading({ title, text }: { title: string; text: string }) {
   return <View className="gap-2">
-    <Text className="font-display text-foreground text-[34px]" accessibilityRole="header">{title}</Text>
+    <Text className="font-display text-foreground text-title" accessibilityRole="header">{title}</Text>
     <Text className="font-normal text-muted text-base">{text}</Text>
   </View>;
 }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Button, Dialog } from 'heroui-native';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
+import { Text } from './Text';
 import { onPopUp, type PopUp } from '../lib/pop-up';
 import { Panel } from './Panel';
 

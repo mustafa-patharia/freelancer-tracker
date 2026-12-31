@@ -6,7 +6,7 @@ import {
   remainingIn, settleIn, shortPayPrompt, toMinorUnits, validateInvoiceCurrency, validateInvoiceLinks, validateInvoicePayment,
   validatePayment, validateService, withPairRate,
 } from '../index'
-import { receivedSoFar } from '../project'
+import { receivedSoFar, uninvoicedFee } from '../project'
 import { hideMoney } from '../money'
 import type { CalculatedPayment, Currency, Expense, Invoice, Payment, Project, Service } from '../index'
 
@@ -39,15 +39,15 @@ function receive(target: Invoice, currency: Currency, amount: number, extra: Par
 
 test('amounts round half away from zero and format per currency', () => {
   expect(toMinorUnits(1.005)).toBe(101)
-  expect(formatMoney(1234567800, 'INR')).toBe('₹1,23,45,678')
-  expect(formatMoney(-12345650, 'INR')).toBe('-₹1,23,456.50')
+  expect(formatMoney(1234567800, 'INR')).toBe('₹\u00A01,23,45,678')
+  expect(formatMoney(-12345650, 'INR')).toBe('-₹\u00A01,23,456.50')
   expect(formatMoney(114900, 'AED')).toBe('\u20C3\u00A01,149.00')
   expect(formatMoney(114900, 'SAR')).toBe('\u20C1\u00A01,149.00')
-  expect(formatMoney(-500, 'USD')).toBe('-US$5.00')
-  expect(formatMoney(123456789, 'CAD')).toBe('CA$1,234,567.89')
-  expect(formatMoney(100, 'AUD')).toBe('A$1.00')
-  expect(formatMoney(100, 'EUR')).toBe('€1.00')
-  expect(formatMoney(100, 'GBP')).toBe('£1.00')
+  expect(formatMoney(-500, 'USD')).toBe('-US$\u00A05.00')
+  expect(formatMoney(123456789, 'CAD')).toBe('CA$\u00A01,234,567.89')
+  expect(formatMoney(100, 'AUD')).toBe('A$\u00A01.00')
+  expect(formatMoney(100, 'EUR')).toBe('€\u00A01.00')
+  expect(formatMoney(100, 'GBP')).toBe('£\u00A01.00')
 })
 
 test('day rates only suggest a second-currency amount', () => {
@@ -108,6 +108,16 @@ for (const [currency, target] of [['AED', invoice], ['INR', dual]] as const) {
     expect(shortPayPrompt(target, [receive(target, currency, due - 100)])).toBeNull()
   })
 }
+
+test('the uninvoiced fee leaves out services, reimbursed costs and other projects', () => {
+  const part: Invoice = { ...invoice, project_id: project.id, currency: project.contract_currency!, service_ids: [], billed_amount: 60_000, reimbursement_amount: 10_000 }
+  const withService: Invoice = { ...part, id: 'INV-8', service_ids: ['SRV-1'], billed_amount: 30_000, reimbursement_amount: 0 }
+  const other: Invoice = { ...part, id: 'INV-9', project_id: 'PRJ-9' }
+  const rows = [{ invoice: part, calculation: { service_subtotal: null } }, { invoice: withService, calculation: { service_subtotal: 20_000 } }, { invoice: other, calculation: { service_subtotal: null } }]
+  expect(uninvoicedFee(project, 200_000, rows)).toBe(140_000)
+  expect(uninvoicedFee(project, 50_000, rows)).toBe(0)
+  expect(uninvoicedFee(project, null, rows)).toBeNull()
+})
 
 test('a void reversal returns the invoice to unpaid', () => {
   const original = receive(dual, 'INR', 2_570_000, { voided_at: '2026-11-11T00:00:00Z' })
@@ -285,9 +295,9 @@ test('a project is fully invoiced only when its own fee is billed', () => {
 
 test('a hidden amount keeps its currency and gives away neither its size nor its sign', () => {
   for (const amount of [0, 5, 99_999, 1_234_567_890, -250_000]) {
-    expect(hideMoney(amount, 'INR')).toBe('\u20B9\u2022\u2022\u2022\u2022')
+    expect(hideMoney(amount, 'INR')).toBe('\u20B9\u00A0\u2022\u2022\u2022\u2022')
     expect(hideMoney(amount, 'AED')).toBe('\u20C3\u00A0\u2022\u2022\u2022\u2022')
-    expect(hideMoney(amount, 'USD')).toBe('US$\u2022\u2022\u2022\u2022')
+    expect(hideMoney(amount, 'USD')).toBe('US$\u00A0\u2022\u2022\u2022\u2022')
   }
   for (const [received, balance] of [[0, 300_000], [180_000, 120_000], [300_000, 0]] as const) {
     const { amount, rest } = receivedSoFar({ currency: 'AED', expected: 300_000, received, balance }, true)
@@ -300,11 +310,11 @@ test('a project states what it has been paid in one line', () => {
     const { amount, rest } = receivedSoFar({ currency, expected, received, balance })
     return `${amount} ${rest}`.trim()
   }
-  expect(say(20_000_000, 30_000_000, 10_000_000)).toBe('\u20B92,00,000 of 3,00,000 received')
+  expect(say(20_000_000, 30_000_000, 10_000_000)).toBe('\u20B9\u00A02,00,000 of 3,00,000 received')
   expect(say(180_000, 300_000, 120_000, 'AED')).toBe('\u20C3\u00A01,800.00 of 3,000.00 received')
-  expect(say(0, 30_000_000, 30_000_000)).toBe('\u20B93,00,000 quoted')
-  expect(say(30_000_000, 30_000_000, 0)).toBe('\u20B93,00,000 received in full')
-  expect(say(500_000, null, null)).toBe('\u20B95,000 received')
-  expect(say(0, null, null)).toBe('No quote yet')
-  expect(say(0, null, null, null)).toBe('No quote yet')
+  expect(say(0, 30_000_000, 30_000_000)).toBe('\u20B9\u00A03,00,000 quoted')
+  expect(say(30_000_000, 30_000_000, 0)).toBe('\u20B9\u00A03,00,000 received in full')
+  expect(say(500_000, null, null)).toBe('\u20B9\u00A05,000 received')
+  expect(say(0, null, null)).toBe('No Quote')
+  expect(say(0, null, null, null)).toBe('No Quote')
 })

@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Button, Label, SearchField, Separator, TextField } from 'heroui-native';
 import { Alert, Card, ListGroup } from '../components/surfaces';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '../components/Text';
 import { AI_IDS, AIS, listModels, type AiId, type Model } from '../../../src/data/assistant';
 import { FormScroll } from '../components/FormScroll';
 import { Input, SearchInput } from '../components/inputs';
@@ -25,11 +26,11 @@ export default function AiConnectScreen() {
 
   const load = () => void form.submit(async () => { setModels(await listModels(request, ai, key)); setSearch(''); setAll(false); });
   const choose = (model: Model) => { saveAi(repos.settings, ai, key, model); router.dismissTo('/ask'); };
-  const disconnect = () => showPopUp(`Disconnect ${name}?`, 'Its key is removed from this phone.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Disconnect', style: 'destructive', onPress: () => { forgetAi(repos.settings, ai); router.back(); } }]);
+  const disconnect = () => showPopUp(`Disconnect ${name}`, 'Its key is removed from this phone.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Disconnect', style: 'destructive', onPress: () => { forgetAi(repos.settings, ai); router.back(); } }]);
   const found = models?.filter(model => model.name.toLowerCase().includes(search.trim().toLowerCase())) ?? [], shown = all ? found : found.slice(0, FEW);
   const problem = !!form.error && <Alert status="danger"><Alert.Content><Alert.Description>{form.error}</Alert.Description></Alert.Content></Alert>;
 
-  return <FormScroll className="flex-1 bg-background" contentContainerClassName="px-5 pt-4 gap-4 pb-8">
+  return <FormScroll className="flex-1 bg-background" contentContainerClassName="px-4 pt-4 gap-4 pb-8">
     <Stack.Screen options={{ title: models ? 'Choose a Model' : connection ? name : `Connect ${name}` }}/>
     {models ? <>
       {all && <SearchField value={search} onChange={setSearch}><SearchField.Group><SearchField.SearchIcon/><SearchInput placeholder="Search models"/><SearchField.ClearButton/></SearchField.Group></SearchField>}

@@ -16,6 +16,13 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
     ? resolveRequest(context, target, platform)
     : context.resolveRequest(context, target, platform);
 };
+// The web view is only for looking at screens while developing. Its database is a wasm file and needs these headers.
+config.resolver.assetExts.push('wasm');
+config.server.enhanceMiddleware = middleware => (req, res, next) => {
+  res.setHeader('Cross-Origin-Embedder-Policy', 'credentialless');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  middleware(req, res, next);
+};
 module.exports = withUniwindConfig(config, {
   cssEntryFile: './global.css',
   dtsFile: './uniwind-types.d.ts',

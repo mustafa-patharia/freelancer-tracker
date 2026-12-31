@@ -42,3 +42,6 @@ export {
   type FxLookupResult,
 } from './fx/index'
 export type * from './types'
+
+export { billableAmount } from '../domain/projectCosts'
+export * from './expenseOverview'

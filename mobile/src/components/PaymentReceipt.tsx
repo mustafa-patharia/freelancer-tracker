@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from './Text';
 import type { PaymentRow } from '../../../src/data/types';
 import { useAppData } from '../lib/app-data';
 import { useForm } from '../lib/form';
@@ -18,7 +19,7 @@ export default function PaymentReceipt({ payment, onChanged }: { payment: Paymen
   return <View className="gap-2">
     <ReceiptField receipt={receipt} data={data} busy={form.busy} locked={!!payment.voided_at}
       onChoose={() => void form.submit(async () => { const next = await pickReceipt(); if (next) await save(next); })}
-      onRemove={() => showPopUp('Remove Receipt?', 'The file is deleted from the app. The payment stays.', [{ text: 'Cancel', style: 'cancel' },
+      onRemove={() => showPopUp('Delete Receipt', 'The file is deleted from the app. The payment stays.', [{ text: 'Cancel', style: 'cancel' },
         { text: 'Remove', style: 'destructive', onPress: () => void form.submit(() => save(null)) }])}
       onOpen={() => void form.submit(async () => {
         const file = receipt && repos.paymentReceipts.data(receipt.id);

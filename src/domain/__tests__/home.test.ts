@@ -156,5 +156,5 @@ test('monthly bank insights separate project spending and transfers without mixi
       {from_bank_id:base.bank_account_id,to_bank_id:'other',transfer_date:'2026-11-02',sent_amount:5_000,received_amount:5_000},
     ],
   })
-  expect(data).toEqual({business:1000, project:2000, personal:1500, total:4500, receipts:9000, incoming:800, outgoing:1200, cashChange:4100})
+  expect(data).toEqual({business:1000, project:2000, personal:1500, total:4500, receipts:9000, income:0, others:0, incoming:800, outgoing:1200, cashChange:4100})
 })

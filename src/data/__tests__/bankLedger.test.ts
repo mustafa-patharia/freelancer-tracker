@@ -34,8 +34,8 @@ test('bank ledger distinguishes equal-currency accounts, expenses, and transfer 
     expect(bankLedger(dest, [], expenses, transfers)).toMatchObject({ balance: 14500, incoming: 40000, outgoing: 25000 })
     expect(bankLedger(fx, [], expenses, transfers)).toMatchObject({ balance: 1114, received: 0, spent: 0 })
     // The same currency in two accounts stays apart, and spending with no account is in neither.
-    expect(accountReport([source], [], expenses, transfers)).toEqual({ opening: 100000, received: 0, business: 2000, personal: 1000, incoming: 0, outgoing: 40000, balance: 57000,
-      months: [{ month: '2026-12', received: 0, business: 2000, personal: 1000, incoming: 0, outgoing: 40000, change: -43000, closing: 57000 }] })
+    expect(accountReport([source], [], expenses, transfers)).toEqual({ opening: 100000, received: 0, income: 0, business: 2000, personal: 1000, from_others: 0, for_others: 0, incoming: 0, outgoing: 40000, balance: 57000,
+      months: [{ month: '2026-12', received: 0, income: 0, business: 2000, personal: 1000, from_others: 0, for_others: 0, incoming: 0, outgoing: 40000, change: -43000, closing: 57000 }] })
     expect(accountReport([dest], [], expenses, transfers)).toMatchObject({ business: 0, personal: 500, incoming: 40000, outgoing: 25000, balance: 14500 })
     expect(accountReport([fx], [], expenses, transfers)).toMatchObject({ incoming: 1114, balance: 1114 })
     // Together, the 40,000 moved between the two is neither in nor out; the 25,000 sent to the AED account is out.
@@ -341,8 +341,11 @@ test('fixed quotes, service snapshots, one pending receipt, hidden banks and tra
     // and derives its historical service subtotal when sufficient data exists.
     const v7 = await makeBackup(db)
     v7.version = 7
+    for (const row of v7.tables.customers!) delete row.logo_uri
+    for (const row of v7.tables.invoices!) delete row.quote_stages
     delete v7.tables.expense_categories
-    for (const row of v7.tables.expense_items!) delete row.category_id
+    for (const table of ['people', 'money_in', 'account_checks']) delete v7.tables[table]
+    for (const row of v7.tables.expense_items!) for (const key of ['category_id', 'for_person_id', 'paid_by_person_id', 'billed_amount']) delete row[key]
     for (const row of v7.tables.projects!) { delete row.fixed_fee; row.agreed_hours = 20; row.rate_per_hour = 10_000 }
     for (const row of v7.tables.invoices!) delete row.billed_service_amount
     for (const row of v7.tables.bank_accounts!) for (const key of ['kind', 'use_for_expenses', 'receive_payments']) delete row[key]

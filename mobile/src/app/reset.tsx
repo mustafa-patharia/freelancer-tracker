@@ -23,12 +23,12 @@ export default function ResetScreen() {
     if (router.canDismiss()) router.dismissAll();
     router.replace('/onboarding');
   });
-  return <ScrollView className="flex-1 bg-background" contentContainerClassName="px-5 pt-4 gap-4 pb-8">
+  return <ScrollView className="flex-1 bg-background" contentContainerClassName="px-4 pt-4 gap-4 pb-8">
     <Card><Card.Body className="gap-3"><Card.Title>Start Again From Empty</Card.Title>
       <Card.Description>This deletes every record, receipt, setting and saved key in this app on this phone, then opens first-time setup. It cannot be undone.</Card.Description>
       {online && <Card.Description>Online Sync is turned off first. Records already online stay there, and come back if you connect again.</Card.Description>}
       <Button variant="outline" isDisabled={form.busy} onPress={() => router.push('/backup')}>Make a Backup First</Button>
-      <Button variant="danger" isDisabled={form.busy} onPress={() => showPopUp('Delete Everything?', 'All data in this app on this phone will be deleted. This cannot be undone.', [
+      <Button variant="danger" isDisabled={form.busy} onPress={() => showPopUp('Delete All Data', 'All data in this app on this phone will be deleted. This cannot be undone.', [
         { text: 'Cancel', style: 'cancel' }, { text: 'Delete Everything', style: 'final', onPress: () => void reset() },
       ])}>{form.busy ? 'Resetting…' : 'Reset All Data'}</Button>
     </Card.Body></Card>

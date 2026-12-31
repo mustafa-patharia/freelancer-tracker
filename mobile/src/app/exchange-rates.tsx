@@ -10,7 +10,7 @@ import { trimmedOrNull, useForm } from '../lib/form';
 export default function ExchangeRatesScreen() {
   const { repos } = useAppData();
   const form = useForm({ exchange_api_key: repos.settings.get('exchange_api_key') ?? '' });
-  return <FormScroll className="flex-1 bg-background" contentContainerClassName="px-5 pt-4 gap-4 pb-8">
+  return <FormScroll className="flex-1 bg-background" contentContainerClassName="px-4 pt-4 gap-4 pb-8">
     <Card><Card.Body className="gap-4">
       <Card.Description>A key fetches daily rates for you. Without one, you can type rates yourself.</Card.Description>
       <Card.Description>To get a free key, open the site below and sign up with your email. Confirm the email they send, sign in, then copy your API key and paste it here. No card is needed.</Card.Description>

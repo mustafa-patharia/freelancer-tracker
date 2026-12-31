@@ -7,6 +7,7 @@ import type {
   MinorUnits,
   Project,
   ProjectStatus,
+  Quotation,
   Service,
 } from '../domain/index'
 
@@ -38,6 +39,7 @@ export type CustomerRow = SyncColumns & {
   mobile: string | null
   website: string | null
   default_payer: string | null
+  logo_uri: string | null
 }
 
 /** Cash is an account like a bank: it holds a balance, but has no bank details. */
@@ -64,6 +66,12 @@ export type BankAccountRow = SyncColumns & {
 }
 
 export type ProjectRow = Project & SyncColumns
+
+export type QuotationRow = Quotation & SyncColumns & {
+  /** The project as it was, to undo an approval. */
+  fee_before: MinorUnits | null
+  status_before: ProjectStatus | null
+}
 
 export type ServiceRow = Service &
   SyncColumns & {
@@ -113,6 +121,7 @@ export type CreateCustomerInput = {
   mobile?: string | null
   website?: string | null
   default_payer?: string | null
+  logo_uri?: string | null
   code?: string
 }
 
@@ -145,6 +154,11 @@ export type CreateProjectInput = {
   fixed_fee?: MinorUnits | null
   contract_currency?: Currency | null
 }
+
+export type QuotationInput = Pick<Quotation, 'kind' | 'quote_date' | 'currency' | 'items'> &
+  Partial<Pick<Quotation, 'valid_until' | 'discount' | 'tax_label' | 'tax_pct' | 'scope' | 'exclusions' | 'terms' | 'delivery_days' | 'timeline' | 'stages'>>
+/** `replaces` is the earlier offer the customer did not take. */
+export type CreateQuotationInput = QuotationInput & { project_id: string; replaces?: string }
 
 export type CreateServiceInput = {
   customer_id: string
@@ -182,6 +196,9 @@ export type CreateInvoiceInput = {
   project_id?: string | null
   service_ids?: readonly string[]
   expense_ids?: readonly string[]
+  expense_markup?: number
+  /** Payment stages of approved quotations, as `stageKey`. */
+  quote_stages?: readonly string[]
   code?: string
 }
 
@@ -192,6 +209,8 @@ export type PaymentReceiptRow = SyncColumns & {
   mime_type: string
   size: number
 }
+
+export type ExpenseReceiptRow = Omit<PaymentReceiptRow, 'payment_id'> & { expense_id: string }
 
 /** `data` is the file as base64. */
 export type PaymentReceiptInput = Pick<PaymentReceiptRow, 'file_name' | 'mime_type' | 'size'> & { data: string }
@@ -270,7 +289,8 @@ export type ExpenseItemRow = SyncColumns & {
   id: string
   expense_date: string
   description: string
-  bank_account_id: string
+  /** Empty when a person paid. */
+  bank_account_id: string | null
   currency: Currency
   amount: MinorUnits
   kind: 'freelance' | 'project' | 'personal'
@@ -279,7 +299,47 @@ export type ExpenseItemRow = SyncColumns & {
   project_amount: MinorUnits | null
   project_currency: Currency | null
   invoice_id: string | null
+  billed_amount: MinorUnits | null
   /** From the expense categories, not the project ones. */
   category_id: string | null
+  /** Paid from your account for someone else: they owe it to you, and it is not your spending. */
+  for_person_id: string | null
+  /** Your own spending that someone else paid: no account changes, and you owe them. */
+  paid_by_person_id: string | null
 }
-export type CreateExpenseItemInput = Omit<ExpenseItemRow, keyof SyncColumns | 'id' | 'currency' | 'project_currency' | 'invoice_id' | 'category_id'> & { category_id?: string | null }
+export type CreateExpenseItemInput = Omit<ExpenseItemRow, keyof SyncColumns | 'id' | 'currency' | 'project_currency' | 'invoice_id' | 'billed_amount' | 'category_id' | 'for_person_id' | 'paid_by_person_id'> & {
+  category_id?: string | null
+  for_person_id?: string | null
+  paid_by_person_id?: string | null
+  /** Only used when a person paid. Otherwise the account decides. */
+  currency?: Currency
+}
+
+export type PersonRow = SyncColumns & { id: string; name: string }
+
+/** refund: spending that came back. repayment: a person pays you back. held: money someone gives you to spend on them. */
+export type MoneyInKind = 'refund' | 'repayment' | 'held' | 'interest' | 'other'
+export type MoneyInRow = SyncColumns & {
+  id: string
+  received_date: string
+  description: string
+  bank_account_id: string
+  currency: Currency
+  amount: MinorUnits
+  kind: MoneyInKind
+  /** Which spending a refund lowers. */
+  refund_of: 'personal' | 'business' | null
+  person_id: string | null
+  expense_id: string | null
+}
+export type CreateMoneyInput = Omit<MoneyInRow, keyof SyncColumns | 'id' | 'currency' | 'refund_of' | 'person_id' | 'expense_id'> & { refund_of?: MoneyInRow['refund_of']; person_id?: string | null; expense_id?: string | null }
+
+export type AccountCheckRow = SyncColumns & {
+  id: string
+  bank_account_id: string
+  check_date: string
+  /** Before any spending this check recorded. */
+  tracker_balance: MinorUnits
+  actual_balance: MinorUnits
+  expense_id: string | null
+}

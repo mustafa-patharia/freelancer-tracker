@@ -2,7 +2,7 @@
  * Run once in the SQL editor of a Supabase project. Safe to run again.
  * Records are stored as JSON, so a new version of the app never needs a new script.
  */
-export const SETUP_SQL = `-- Freelancer Tracker: online sync setup. Run it once. Running it again changes nothing.
+export const SETUP_SQL = `-- Toucan: online sync setup. Run it once. Running it again changes nothing.
 create table if not exists public.tracker_records (
   owner_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
   table_name text not null,

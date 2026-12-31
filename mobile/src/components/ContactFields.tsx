@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { InputGroup, Label, SearchField, Select, TextField } from 'heroui-native';
-import { FlatList, Text, View } from 'react-native';
+import { FlatList, View } from 'react-native';
+import { Text } from './Text';
 import { GroupInput, Input, SearchInput, TextArea } from './inputs';
 import { DropdownList, useDropdownOpen } from './Dropdown';
 import { countries, joinPhone, joinWebsite, splitPhone, websiteParts } from '../lib/contact';
@@ -27,7 +28,7 @@ export function PhoneField({label, value, onChange}: FieldProps) {
       if(selected){setParts({country:selected,number});onChange(joinPhone(selected,number));}
       setQuery('');
     }}>
-      <Select.Trigger className="min-h-12 px-3" accessibilityLabel={'Country Code, '+country.name+' +'+country.dial}>
+      <Select.Trigger className="min-h-12" accessibilityLabel={'Country Code, '+country.name+' +'+country.dial}>
         <Text className="text-foreground text-base">{country.flag} +{country.dial}</Text><Select.TriggerIndicator/>
       </Select.Trigger>
       <Select.Portal><Select.Overlay/><DropdownList search height={320}>{height=><>

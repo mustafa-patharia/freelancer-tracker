@@ -1,7 +1,8 @@
 import { router } from 'expo-router';
 import { Button } from 'heroui-native';
 import { Alert, ListGroup } from './surfaces';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
+import { Text } from './Text';
 import Animated, { FadeInDown, ZoomIn } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { ImportReport, SheetCount } from '../../../src/data/import';
@@ -25,7 +26,7 @@ export function ImportComplete({ report, fileName, error, busy, onChooseAnother 
   ].filter(Boolean).join(' ');
 
   return <SafeAreaView style={{ flex: 1 }} edges={['bottom']}>
-    <ScrollView className="flex-1" contentContainerClassName="px-5 pt-4 gap-5" showsVerticalScrollIndicator={false}>
+    <ScrollView className="flex-1" contentContainerClassName="px-4 pt-4 gap-4" showsVerticalScrollIndicator={false}>
       <Animated.View entering={ZoomIn.duration(350)}><Illustration short xml={added ? importedArt.xml : emptyArt.search.xml}/></Animated.View>
       <Heading title={added ? 'Import Complete' : 'Nothing New to Add'} text={text}/>
       {report.notes.length > 0 && <Alert status="warning"><Alert.Content><Alert.Title>Account Balances</Alert.Title><Alert.Description>{report.notes.join('\n')}</Alert.Description></Alert.Content></Alert>}
@@ -43,7 +44,7 @@ export function ImportComplete({ report, fileName, error, busy, onChooseAnother 
       </View>}
       {!!error && <Alert status="danger"><Alert.Content><Alert.Description>{error}</Alert.Description></Alert.Content></Alert>}
     </ScrollView>
-    <View className="gap-3 p-5">
+    <View className="gap-3 p-4">
       <Button size="lg" onPress={() => router.dismissTo('/(tabs)')}>Go to Home</Button>
       <Button variant="ghost" isDisabled={busy} onPress={onChooseAnother}>Import Another File</Button>
     </View>

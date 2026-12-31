@@ -5,6 +5,7 @@ import type { LedgerBank, LedgerExpense, LedgerTransfer } from './bankLedger'
 export type JournalLine = { account: string; currency: Currency; debit: MinorUnits; credit: MinorUnits }
 export type JournalEntry = { source: string; date: string; lines: JournalLine[] }
 type Bill = { id: string; currency: Currency; amount: MinorUnits; kind: 'business' | 'personal'; bill_date: string }
+type MoneyIn = { id: string; received_date: string; bank_account_id: string; currency: Currency; amount: MinorUnits; kind: string; refund_of: string | null; person_id: string | null }
 type BillPayment = { id: string; bill_id: string; currency: Currency; amount: MinorUnits; bank_account_id: string; payment_date: string }
 
 /**
@@ -17,7 +18,8 @@ export function buildMoneyJournal(input: {
   banks: readonly LedgerBank[]
   invoices: readonly Invoice[]
   payments: readonly CalculatedPayment[]
-  expenses: readonly (LedgerExpense & { id: string; expense_date?: string; kind?: string })[]
+  expenses: readonly (LedgerExpense & { id: string; expense_date?: string; kind?: string; for_person_id?: string | null; paid_by_person_id?: string | null })[]
+  moneyIn?: readonly MoneyIn[]
   transfers: readonly (LedgerTransfer & { id: string; from_currency: Currency; to_currency: Currency })[]
   bills: readonly Bill[]
   billPayments: readonly BillPayment[]
@@ -88,8 +90,13 @@ export function buildMoneyJournal(input: {
     }
   }
   for (const expense of input.expenses) {
-    post('expense:' + expense.id, expense.expense_date ?? expense.month + '-01', [debit(expense.kind === 'project' ? 'project-expense' : 'business-expense', expense.currency, expense.business),
-      debit('personal-drawings', expense.currency, expense.personal), credit(bankAccount(expense.bank_account_id), expense.currency, expense.business + expense.personal)])
+    const paid = expense.paid_by_person_id ? 'person:' + expense.paid_by_person_id : bankAccount(expense.bank_account_id), lent = expense.for_others ?? 0
+    post('expense:' + expense.id, expense.expense_date ?? expense.month + '-01', [debit('person:' + expense.for_person_id, expense.currency, lent), debit(expense.kind === 'project' ? 'project-expense' : 'business-expense', expense.currency, expense.business),
+      debit('personal-drawings', expense.currency, expense.personal), credit(paid, expense.currency, expense.business + expense.personal + lent)])
+  }
+  for (const row of input.moneyIn ?? []) {
+    const from = row.person_id ? 'person:' + row.person_id : row.kind !== 'refund' ? 'other-income' : row.refund_of === 'business' ? 'business-expense' : 'personal-drawings'
+    post('money-in:' + row.id, row.received_date, [debit(bankAccount(row.bank_account_id), row.currency, row.amount), credit(from, row.currency, row.amount)])
   }
   for (const bill of input.bills) {
     post('bill:' + bill.id, bill.bill_date, [debit(bill.kind === 'business' ? 'business-expense' : 'personal-drawings', bill.currency, bill.amount),

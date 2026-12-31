@@ -12,7 +12,7 @@ const SLIDE = { entering: SlideInDown.duration(280).easing(Easing.out(Easing.cub
 export function Panel({ open, onOpenChange, children }: { open: boolean; onOpenChange: (open: boolean) => void; children: ReactNode }) {
   const insets = useSafeAreaInsets(), { height } = useWindowDimensions();
   return <Dialog isOpen={open} onOpenChange={onOpenChange}><Dialog.Portal className="justify-end p-0"><Dialog.Overlay/>
-    <Dialog.Content isSwipeable={false} animation={SLIDE} className="rounded-b-none p-5 gap-4" style={{ maxHeight: height * 0.8, paddingBottom: insets.bottom + 20 }}>
+    <Dialog.Content isSwipeable={false} animation={SLIDE} className="rounded-b-none p-4 gap-4" style={{ maxHeight: height * 0.8, paddingBottom: insets.bottom + 16 }}>
       {children}
     </Dialog.Content>
   </Dialog.Portal></Dialog>;

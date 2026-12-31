@@ -76,6 +76,8 @@ test('backups carry receipts but never the API key, and older backups still rest
   // Version 10 has receipts, but no cash accounts or account switches yet.
   const beforeCash = await makeBackup(db)
   beforeCash.version = 10
+  for (const row of beforeCash.tables.customers!) delete row.logo_uri
+  for (const row of beforeCash.tables.invoices!) delete row.quote_stages
   for (const row of beforeCash.tables.bank_accounts!) for (const key of ['kind', 'use_for_expenses', 'receive_payments']) delete row[key]
   const old = JSON.parse(JSON.stringify(beforeCash)) as typeof beforeCash
   await restoreBackup(db, beforeCash)

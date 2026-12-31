@@ -3,7 +3,7 @@ import { SvgXml } from 'react-native-svg';
 import { useCSSVariable } from 'uniwind';
 import { icons } from '../lib/icons';
 
-const looks = {
+export const looks = {
   lime: ['bg-tint-lime', '--color-on-lime'], orange: ['bg-tint-orange', '--color-on-orange'],
   violet: ['bg-tint-violet', '--color-on-violet'], neutral: ['bg-tint-neutral', '--color-foreground'],
 } as const;

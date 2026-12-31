@@ -51,8 +51,8 @@ export function useCover({ bank, out, date, notes, except, refuseEmpty }: Spend)
     done();
     if (!empty.length) return;
     const one = empty.length === 1, names = empty.map(accountName).join(' and ');
-    showPopUp(`Hide ${names}?`, `${one ? 'This account is' : 'These accounts are'} now at zero. Hide ${one ? 'it' : 'them'} from the dashboard? Show on Dashboard, in the account's own settings, brings ${one ? 'it' : 'them'} back.`, [
-      { text: 'Keep on Dashboard', style: 'cancel' },
+    showPopUp(`Hide ${names}`, `${one ? 'This account is' : 'These accounts are'} now at zero. Hide ${one ? 'it' : 'them'} from the dashboard? Dashboard Card, in the account settings, shows ${one ? 'it' : 'them'} again.`, [
+      { text: 'Keep', style: 'cancel' },
       { text: 'Hide', onPress: () => { empty.forEach(item => repos.bankAccounts.update(item.id, { show_on_dashboard: 0 })); } },
     ]);
   }
@@ -69,7 +69,7 @@ export function CoverGap({ cover, form }: { cover: ReturnType<typeof useCover>; 
     <Card.Title>{`Cover ${formatMoney(missing, bank.currency)}`}</Card.Title>
     <Card.Description>{helpers.length ? `${has}. The missing amount moves in from another account first, as its own transfer, so ${name} ends at zero.`
       : `${has}, and no other account can cover the rest. Choose another account or a smaller amount, or correct the opening balance if it is wrong.`}</Card.Description>
-    {helpers.length > 0 && <Dropdown label="Take It From" placeholder="Choose Account" disabled={form.busy} value={helper?.id ?? ''} onChange={id => { cover.pick(id); form.setError(''); }}
+    {helpers.length > 0 && <Dropdown label="Source Account" placeholder="Select" disabled={form.busy} value={helper?.id ?? ''} onChange={id => { cover.pick(id); form.setError(''); }}
       options={helpers.map(item => ({ value: item.id, label: `${accountName(item)}, ${formatMoney(held.get(item.id)!, item.currency)}` }))}/>}
     {helper && helper.currency !== bank.currency && <MoneyField label={`Amount Leaving ${accountName(helper)}`} currency={helper.currency} value={cover.sent} onChange={cover.setSent} required/>}
   </Card.Body></Card>;

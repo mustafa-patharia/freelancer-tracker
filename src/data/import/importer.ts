@@ -4,8 +4,9 @@ import { formatMoney, toMinorUnits } from '../../domain/money'
 import type { DbClient } from '../db'
 import { listCashExpenses } from '../repositories/cashExpenses'
 import { createRepositories } from '../repositories/index'
+import { defaultAccountKey } from '../repositories/settings'
 import { describeRow } from './describe'
-import { LEGACY_SETTING_NAMES, SETTING_NAMES, sheetByKey, TEMPLATE_SHEETS, type SheetKey, type TemplateColumn } from './template'
+import { LEGACY_SETTING_NAMES, MONEY_IN_TYPES, SETTING_NAMES, sheetByKey, TEMPLATE_SHEETS, type SheetKey, type TemplateColumn } from './template'
 import type { RawRow, RawTables } from './workbook'
 
 export interface ImportIssue {
@@ -136,7 +137,8 @@ function parseCell(column: TemplateColumn, value: unknown): { value: Clean[strin
       return CURRENCIES.includes(code) ? { value: code } : bad(`"${text}" is not one of ${CURRENCIES.join(', ')}.`)
     }
     case 'choice': {
-      const choice = column.choices!.find(option => option.toLowerCase() === text.toLowerCase())
+      const lower = text.toLowerCase()
+      const choice = column.choices!.find(option => option.toLowerCase() === lower || option === column.choiceAliases?.[lower])
       return choice ? { value: choice } : bad(`"${text}" is not one of ${column.choices!.join(', ')}.`)
     }
     case 'codes': return { value: text.split(/[,;\n]/).map(part => part.trim()).filter(Boolean) }
@@ -447,16 +449,21 @@ async function runImport(db: DbClient, tables: RawTables): Promise<ImportReport>
   }
 
   const expenseCategory = categoryIn(repos.expenseCategories)
-  const knownExpense = matcher(repos.expenseItems.list().map(row => [row.expense_date, row.bank_account_id, row.amount, key(row.description)].join('|')))
+  // A person named in the file is added the first time.
+  const person = (name: Clean[string]) => { const text = str(name); return text ? (repos.people.byName(text) ?? repos.people.create(text)).id : null }
+  const knownExpense = matcher(repos.expenseItems.list().map(row => [row.expense_date, row.bank_account_id ?? '', row.amount, key(row.description), row.for_person_id ?? '', row.paid_by_person_id ?? ''].join('|')))
   for (const { row, values } of entries.expenseItems!) {
     const missing: string[] = []
-    const from = bank(missing, values.bank)
+    const from = str(values.bank) ? bank(missing, values.bank) : null
     if (broken('expenseItems', row, missing)) continue
+    if (!from === !str(values.paid_by)) { problem('expenseItems', row, from ? 'Enter one payment source: Expense account code or Third-party payer.' : 'Expense account code is empty.'); continue }
     const description = str(values.description)!
-    if (knownExpense([values.date, from!.id, values.amount, key(description)].join('|'))) { count('expenseItems', 'existing', row); continue }
     try {
+      const forPerson = person(values.for_person), paidBy = person(values.paid_by)
+      if (knownExpense([values.date, from?.id ?? '', values.amount, key(description), forPerson ?? '', paidBy ?? ''].join('|'))) { count('expenseItems', 'existing', row); continue }
       repos.expenseItems.create({
-        expense_date: values.date as string, description, bank_account_id: from!.id, amount: values.amount as number,
+        for_person_id: forPerson, paid_by_person_id: paidBy, ...(values.currency ? { currency: values.currency as Currency } : {}),
+        expense_date: values.date as string, description, bank_account_id: from?.id ?? null, amount: values.amount as number,
         kind: values.type === 'Personal' ? 'personal' : 'freelance', project_id: null, cost_treatment: null, project_amount: null,
         category_id: expenseCategory(values.category),
       })
@@ -464,13 +471,32 @@ async function runImport(db: DbClient, tables: RawTables): Promise<ImportReport>
     } catch (failure) { problem('expenseItems', row, message(failure)) }
   }
 
+  const knownMoneyIn = matcher(repos.moneyIn.list().map(row => [row.received_date, row.bank_account_id, row.amount, row.kind, key(row.description)].join('|')))
+  for (const { row, values } of entries.moneyIn!) {
+    const missing: string[] = []
+    const into = bank(missing, values.bank)
+    if (broken('moneyIn', row, missing)) continue
+    const kind = MONEY_IN_TYPES[values.kind as keyof typeof MONEY_IN_TYPES], description = str(values.description)!
+    if (knownMoneyIn([values.date, into!.id, values.amount, kind, key(description)].join('|'))) { count('moneyIn', 'existing', row); continue }
+    try {
+      repos.moneyIn.create({ received_date: values.date as string, description, bank_account_id: into!.id, amount: values.amount as number, kind,
+        refund_of: values.refund_of === 'Business' ? 'business' : 'personal', person_id: kind === 'repayment' || kind === 'held' ? person(values.person) : null })
+      count('moneyIn', 'added', row)
+    } catch (failure) { problem('moneyIn', row, message(failure)) }
+  }
+
   // Expenses: a month already entered in the app is kept as it is.
   for (const { row, values } of entries.expenses!) {
     const month = values.month as string
     const currency = values.currency as Currency
-    if (repos.expenses.getByMonth(month, currency)) { count('expenses', 'existing', row); continue }
+    const missing: string[] = []
+    const from = str(values.bank) ? bank(missing, values.bank) : null
+    if (broken('expenses', row, missing)) continue
+    if (repos.expenses.getByMonth(month, currency, from?.id ?? null)) { count('expenses', 'existing', row); continue }
+    if (from && repos.expenses.getByMonth(month, currency)) { problem('expenses', row, 'This month already has a total without an account. Open it in the app and choose the account.'); continue }
     try {
-      repos.expenses.create({ month, currency, personal: num(values.personal) ?? 0, business: num(values.business) ?? 0, notes: str(values.notes) })
+      if (from && from.currency !== currency) throw new Error(`${values.bank} is not in ${currency}.`)
+      repos.expenses.create({ month, currency, bank_account_id: from?.id ?? null, personal: num(values.personal) ?? 0, business: num(values.business) ?? 0, notes: str(values.notes) })
       count('expenses', 'added', row)
     } catch (failure) { problem('expenses', row, message(failure)) }
   }
@@ -487,6 +513,10 @@ async function runImport(db: DbClient, tables: RawTables): Promise<ImportReport>
     let value: string | null = text
     if (setting === 'first_month_tracked') value = parseMonth(text)
     else if (setting === 'home_currency') value = CURRENCIES.includes(text.toUpperCase() as Currency) ? text.toUpperCase() : null
+    else if (setting.startsWith('default_account_')) {
+      const account = banks.get(key(text))
+      value = account && setting === defaultAccountKey(account.currency) ? account.id : null
+    }
     else if (setting.startsWith('opening_savings_')) {
       const amount = parseNumber(text)
       value = amount == null ? null : String(toMinorUnits(amount))

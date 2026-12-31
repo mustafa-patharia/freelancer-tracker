@@ -5,7 +5,8 @@ import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import { Button, HeroUINativeProvider, Spinner, useThemeColor } from 'heroui-native';
 import { Alert } from '../components/surfaces';
-import { AppState, Modal, Text, View } from 'react-native';
+import { AppState, Modal, View } from 'react-native';
+import { Text } from '../components/Text';
 import { APP_LOCK_KEY, authenticateDevice, SecurityContext } from '../lib/security';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
@@ -19,6 +20,7 @@ import { clearOldShares } from '../lib/share-file';
 import { useAutoSync } from '../lib/sync';
 import { HIDE_AMOUNTS_KEY, hideAmountsOnLeave, setHideOnOpen } from '../lib/privacy';
 import { APPEARANCE_KEY, applyAppearance, paintWindow } from '../lib/theme';
+import { useWidgetSnapshots } from '../lib/widget-snapshots';
 
 export default function RootLayout() {
   const background = String(useThemeColor('background'));
@@ -33,6 +35,7 @@ export default function RootLayout() {
   useEffect(() => { try { clearOldShares(); } catch { /* Retried at the next share. */ } }, []);
   const [data, setData] = useState<AppData>();
   useAutoSync(data?.db);
+  useWidgetSnapshots(data);
   const [lockEnabled,setLockEnabled]=useState(false);
   const [locked,setLocked]=useState(false);
   // Until the first unlock no screen is mounted; later locks keep unsaved forms alive under the cover.
@@ -93,11 +96,19 @@ export default function RootLayout() {
               <Stack.Screen name="expense-category" options={{ title: 'Category' }} />
               <Stack.Screen name="category" options={{ title: 'Category' }} />
               <Stack.Screen name="banks" options={{ title: 'Payment Methods' }} />
+              <Stack.Screen name="dashboard-card-order" options={{ title: 'Dashboard Card Order' }} />
               <Stack.Screen name="bank" options={{ title: 'Account' }} />
               <Stack.Screen name="bank-detail" options={{ title: 'Account Details' }} />
+              <Stack.Screen name="account-check" options={{ title: 'Reconciliation' }} />
+              <Stack.Screen name="money-in" options={{ title: 'Credit' }} />
+              <Stack.Screen name="people" options={{ title: 'People' }} />
+              <Stack.Screen name="person" options={{ title: 'Person' }} />
+              <Stack.Screen name="person-detail" options={{ title: 'Person' }} />
               <Stack.Screen name="transfer" options={{ title: 'Transfer Funds' }} />
               <Stack.Screen name="transfers" options={{ title: 'Transfers' }} />
               <Stack.Screen name="expense" options={{ title: 'Expense' }} />
+              <Stack.Screen name="expense-detail" options={{ title: 'Expense' }} />
+              <Stack.Screen name="unbilled-expenses" options={{ title: 'Unbilled Expenses' }} />
               <Stack.Screen name="settings" options={{ title: 'Settings' }} />
               <Stack.Screen name="preferences" options={{ title: 'Tracking Preferences' }} />
               <Stack.Screen name="exchange-rates" options={{ title: 'Exchange Rates' }} />
@@ -116,15 +127,17 @@ export default function RootLayout() {
               <Stack.Screen name="customer" options={{ title: 'Customer' }} />
               <Stack.Screen name="project" options={{ title: 'Project' }} />
               <Stack.Screen name="project-detail" options={{title:'Project Details'}}/>
+              <Stack.Screen name="quotation" options={{title:'Quotation'}}/>
+              <Stack.Screen name="quotation-detail" options={{title:'Quotation Details'}}/>
+              <Stack.Screen name="quotation-preview" options={{title:'Quotation Preview'}}/>
+              <Stack.Screen name="modules" options={{title:'Modules'}}/>
               <Stack.Screen name="service-detail" options={{title:'Service Details'}}/>
               <Stack.Screen name="ledger" options={{ title: 'Money Flow Ledger' }} />
               <Stack.Screen name="bills" options={{ title: 'Vendor Bills' }} />
               <Stack.Screen name="bill" options={{ title: 'New Vendor Bill' }} />
               <Stack.Screen name="bill-detail" options={{ title: 'Vendor Bill Details' }} />
-              <Stack.Screen name="services" options={{ title: 'Services' }} />
               <Stack.Screen name="service" options={{ title: 'Service' }} />
               <Stack.Screen name="time-log" options={{ title: 'Time Log' }} />
-              <Stack.Screen name="invoices" options={{ title: 'Invoices' }} />
               <Stack.Screen name="invoice" options={{ title: 'Invoice' }} />
               <Stack.Screen name="invoice-detail" options={{ title: 'Invoice Details' }} />
               <Stack.Screen name="invoice-preview" options={{ title: 'Invoice Preview' }} />
@@ -133,20 +146,20 @@ export default function RootLayout() {
             </Stack>}
             <PopUps/>
             <Modal visible={locked} animationType="none" onRequestClose={()=>{}} statusBarTranslucent={false}>
-              <View className="flex-1 bg-background items-center justify-center gap-5 p-8" accessibilityViewIsModal>
+              <View className="flex-1 bg-background items-center justify-center gap-4 p-8" accessibilityViewIsModal>
                 <SvgXml xml={mark.xml} width={112} height={112}/>
-                <Text accessibilityRole="header" className="font-display text-foreground text-3xl text-center">Freelancer Tracker</Text>
+                <Text accessibilityRole="header" className="font-display text-foreground text-3xl text-center">Toucan</Text>
                 <Text className="font-normal text-muted text-center">Unlock with your device credentials.</Text>
                 {!!lockError&&<Alert status="danger"><Alert.Content><Alert.Description>{lockError}</Alert.Description></Alert.Content></Alert>}
-                <Button isDisabled={unlocking} onPress={()=>{setUnlocking(true);setLockError('');authenticateDevice('Unlock Freelancer Tracker').then(()=>{setOpened(true);setLocked(false);},e=>setLockError(e instanceof Error?e.message:'Authentication failed.')).finally(()=>setUnlocking(false));}}>{unlocking?'Authenticating…':'Unlock'}</Button>
+                <Button isDisabled={unlocking} onPress={()=>{setUnlocking(true);setLockError('');authenticateDevice('Unlock Toucan').then(()=>{setOpened(true);setLocked(false);},e=>setLockError(e instanceof Error?e.message:'Authentication failed.')).finally(()=>setUnlocking(false));}}>{unlocking?'Authenticating…':'Unlock'}</Button>
               </View>
             </Modal>
           </SecurityContext.Provider>
           </DataContext.Provider>
         ) : (
-          <View className="flex-1 justify-center gap-4 p-5 bg-background">
+          <View className="flex-1 justify-center gap-4 p-4 bg-background">
             {error || fontError ? <>
-              <Alert status="danger"><Alert.Indicator /><Alert.Content><Alert.Title>Could not open your database</Alert.Title><Alert.Description>{error || fontError?.message}</Alert.Description></Alert.Content></Alert>
+              <Alert status="danger"><Alert.Indicator /><Alert.Content><Alert.Title>Database Error</Alert.Title><Alert.Description>{error || fontError?.message}</Alert.Description></Alert.Content></Alert>
               <Button onPress={() => { setError(''); setAttempt(n => n + 1); }}>Retry</Button>
             </> : <Spinner size="lg" accessibilityLabel="Opening your records" />}
           </View>

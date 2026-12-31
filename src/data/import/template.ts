@@ -10,6 +10,8 @@ export type CellKind = 'text' | 'money' | 'number' | 'percent' | 'date' | 'month
 export interface TemplateColumn {
   key: string
   label: string
+  aliases?: readonly string[]
+  choiceAliases?: Readonly<Record<string, string>>
   kind: CellKind
   required?: boolean
   choices?: readonly string[]
@@ -17,11 +19,12 @@ export interface TemplateColumn {
 }
 
 export type SheetKey =
-  | 'customers' | 'banks' | 'projects' | 'services' | 'timeLogs' | 'invoices' | 'payments' | 'transfers' | 'expenseItems' | 'expenses' | 'settings'
+  | 'customers' | 'banks' | 'projects' | 'services' | 'timeLogs' | 'invoices' | 'payments' | 'transfers' | 'expenseItems' | 'moneyIn' | 'expenses' | 'settings'
 
 export interface TemplateSheet {
   key: SheetKey
   name: string
+  aliases?: readonly string[]
   about: string
   columns: readonly TemplateColumn[]
 }
@@ -29,40 +32,43 @@ export interface TemplateSheet {
 const currency = (key: string, label: string, required = true, hint = `One of ${CURRENCIES.join(', ')}.`): TemplateColumn =>
   ({ key, label, kind: 'currency', required, choices: CURRENCIES, hint })
 
-const yesNo = (key: string, label: string, hint: string): TemplateColumn => ({ key, label, kind: 'choice', choices: ['Yes', 'No'], hint })
+const yesNo = (key: string, label: string, hint: string, aliases?: readonly string[]): TemplateColumn => ({ key, label, aliases, kind: 'choice', choices: ['Yes', 'No'], hint })
+
+/** Credit labels and their stored values. */
+export const MONEY_IN_TYPES = { 'Refund': 'refund', 'Repayment': 'repayment', 'Advance': 'held', 'Interest or Cashback': 'interest', 'Other Income': 'other' } as const
 
 export const TEMPLATE_SHEETS: readonly TemplateSheet[] = [
   {
-    key: 'customers', name: 'Customers', about: 'The people and companies you bill.',
+    key: 'customers', name: 'Customers', about: 'Billing contacts.',
     columns: [
-      { key: 'code', label: 'Customer code', kind: 'text', required: true, hint: 'Your short code for the customer, such as C-001. Other sheets use it to link.' },
-      { key: 'client_name', label: 'Client name', kind: 'text', required: true, hint: 'The name you know them by.' },
+      { key: 'code', label: 'Customer code', kind: 'text', required: true, hint: 'Customer identifier, e.g. C-001.' },
+      { key: 'client_name', label: 'Client name', kind: 'text', required: true, hint: 'Display name.' },
       { key: 'billing_name', label: 'Billing name', kind: 'text', hint: 'Legal name printed on invoices, if different.' },
       { key: 'billing_address', label: 'Billing address', kind: 'text', hint: '' },
       { key: 'billing_email', label: 'Billing email', kind: 'text', hint: '' },
       { key: 'tax_id', label: 'Tax ID', kind: 'text', hint: '' },
       { key: 'mobile', label: 'Mobile', kind: 'text', hint: 'With country code, used for WhatsApp.' },
       { key: 'website', label: 'Website', kind: 'text', hint: '' },
-      { key: 'default_payer', label: 'Default payer', kind: 'text', hint: 'Who usually sends the money, if not the customer.' },
+      { key: 'default_payer', label: 'Default payer', kind: 'text', hint: 'Alternative payer for invoices.' },
     ],
   },
   {
-    key: 'banks', name: 'Payment Methods', about: 'Bank accounts and cash you keep money in. A payment takes the currency of its account.',
+    key: 'banks', name: 'Payment Methods', about: 'Bank and cash accounts with their currencies.',
     columns: [
-      { key: 'code', label: 'Bank code', kind: 'text', required: true, hint: 'Your short code, such as BNK-INR or CSH-AED. Other sheets use it to link.' },
+      { key: 'code', label: 'Bank code', kind: 'text', required: true, hint: 'Account identifier, e.g. BNK-INR.' },
       { key: 'kind', label: 'Account type', kind: 'choice', choices: ['Bank', 'Cash'], hint: 'Bank or Cash. Empty means Bank.' },
       currency('currency', 'Currency', true, 'The currency this account holds.'),
       { key: 'opening_balance', label: 'Opening balance', kind: 'money', hint: 'Balance before tracking starts, in this account’s currency.' },
       { key: 'holder', label: 'Account holder', kind: 'text', hint: 'Required for a bank account, not used for cash.' },
-      { key: 'bank_name', label: 'Bank name', kind: 'text', required: true, hint: 'For cash, what you call it, such as Cash in Hand.' },
+      { key: 'bank_name', label: 'Bank name', kind: 'text', required: true, hint: 'For cash accounts, e.g. Cash in Hand.' },
       { key: 'account_number', label: 'Account number', kind: 'text', hint: '' },
       { key: 'ifsc_swift', label: 'IFSC / SWIFT', kind: 'text', hint: '' },
       { key: 'iban', label: 'IBAN', kind: 'text', hint: '' },
       { key: 'upi_id', label: 'UPI ID', kind: 'text', hint: '' },
-      { key: 'nickname', label: 'Nickname', kind: 'text', hint: 'How the app shows the account.' },
-      yesNo('use_for_expenses', 'Use for expenses', 'Empty means Yes.'),
-      yesNo('receive_payments', 'Receive invoice payments', 'Empty means Yes.'),
-      yesNo('show_on_dashboard', 'Show on dashboard', 'Empty means Yes.'),
+      { key: 'nickname', label: 'Nickname', kind: 'text', hint: 'Account display name.' },
+      yesNo('use_for_expenses', 'Eligible for expenses', 'Empty means Yes.', ['Use for expenses']),
+      yesNo('receive_payments', 'Eligible for invoice payments', 'Empty means Yes.', ['Receive invoice payments']),
+      yesNo('show_on_dashboard', 'Dashboard visibility', 'Empty means Yes.', ['Show on dashboard']),
     ],
   },
   {
@@ -82,7 +88,7 @@ export const TEMPLATE_SHEETS: readonly TemplateSheet[] = [
   {
     key: 'services', name: 'Services', about: 'Retainers and one-off work billed by the month or by the job.',
     columns: [
-      { key: 'code', label: 'Service code', kind: 'text', required: true, hint: 'Your short code, such as SVC-0001.' },
+      { key: 'code', label: 'Service code', kind: 'text', required: true, hint: 'Service identifier, e.g. SVC-0001.' },
       { key: 'customer', label: 'Customer code', kind: 'text', required: true, hint: 'From the Customers sheet.' },
       { key: 'description', label: 'Description', kind: 'text', required: true, hint: '' },
       currency('currency', 'Currency'),
@@ -121,23 +127,23 @@ export const TEMPLATE_SHEETS: readonly TemplateSheet[] = [
       { key: 'bonus_received', label: 'Bonus', kind: 'money', hint: '' },
       currency('alt_currency', 'Second currency', false, 'Another currency the customer may pay in.'),
       { key: 'alt_amount', label: 'Amount in second currency', kind: 'money', hint: 'The agreed amount in the second currency.' },
-      { key: 'short_accepted', label: 'Accept short payment', kind: 'choice', choices: ['Yes', 'No'], hint: 'Yes marks an invoice paid a little short as Paid.' },
+      { key: 'short_accepted', label: 'Short payment approval', aliases: ['Accept short payment'], kind: 'choice', choices: ['Yes', 'No'], hint: 'Yes marks an invoice paid a little short as Paid.' },
     ],
   },
   {
     key: 'payments', name: 'Payments', about: 'Money received for an invoice, one row per payment. Received payments are locked after import.',
     columns: [
-      { key: 'code', label: 'Payment ID', kind: 'text', hint: 'Optional. Filled in for you when empty.' },
+      { key: 'code', label: 'Payment ID', kind: 'text', hint: 'Generated if blank.' },
       { key: 'invoice', label: 'Invoice no.', kind: 'text', required: true, hint: 'From the Invoices sheet.' },
       { key: 'date_received', label: 'Date received', kind: 'date', hint: 'Required for a received payment; optional expected date for a pending payment.' },
       { key: 'payer', label: 'Payer', kind: 'text', hint: '' },
-      { key: 'bank', label: 'Received into bank code', kind: 'text', required: true, hint: 'Sets the payment currency.' },
+      { key: 'bank', label: 'Receiving account code', aliases: ['Received into bank code'], kind: 'text', required: true, hint: 'Sets the payment currency.' },
       { key: 'amount', label: 'Amount', kind: 'money', required: true, hint: 'In the bank currency.' },
       { key: 'status', label: 'Status', kind: 'choice', required: true, choices: ['Received', 'Pending'], hint: 'Received or Pending.' },
     ],
   },
   {
-    key: 'transfers', name: 'Transfers', about: 'Money moved between two of your accounts, bank or cash.',
+    key: 'transfers', name: 'Transfers', about: 'Transfers between bank or cash accounts.',
     columns: [
       { key: 'date', label: 'Transfer date', kind: 'date', required: true, hint: '' },
       { key: 'from', label: 'From bank code', kind: 'text', required: true, hint: 'From the Payment Methods sheet.' },
@@ -148,28 +154,44 @@ export const TEMPLATE_SHEETS: readonly TemplateSheet[] = [
     ],
   },
   {
-    key: 'expenseItems', name: 'Expenses by Date', about: 'Single expenses, each paid from one of your accounts.',
+    key: 'expenseItems', name: 'Expenses by Date', about: 'Individual expenses paid by an account or a third party.',
     columns: [
       { key: 'date', label: 'Expense date', kind: 'date', required: true, hint: '' },
-      { key: 'description', label: 'Description', kind: 'text', required: true, hint: 'What you paid for.' },
-      { key: 'bank', label: 'Paid from bank code', kind: 'text', required: true, hint: 'From the Payment Methods sheet. Sets the currency.' },
+      { key: 'description', label: 'Description', kind: 'text', required: true, hint: 'Purchase description.' },
+      { key: 'bank', label: 'Expense account code', aliases: ['Paid from bank code'], kind: 'text', hint: 'From the Payment Methods sheet. Sets the currency. Leave it empty when a person paid.' },
       { key: 'amount', label: 'Amount', kind: 'money', required: true, hint: '' },
-      { key: 'type', label: 'Expense type', kind: 'choice', required: true, choices: ['Personal', 'Freelance'], hint: 'Personal or Freelance.' },
+      { key: 'type', label: 'Expense type', kind: 'choice', required: true, choices: ['Personal', 'Business'], choiceAliases: { freelance: 'Business' }, hint: 'Personal or Business.' },
       { key: 'category', label: 'Category', kind: 'text', hint: 'Created if it does not exist yet.' },
+      { key: 'for_person', label: 'Beneficiary', aliases: ['For person'], kind: 'text', hint: 'Person responsible for repayment.' },
+      { key: 'paid_by', label: 'Third-party payer', aliases: ['Paid by person'], kind: 'text', hint: 'Person to reimburse.' },
+      currency('currency', 'Currency', false, 'Needed only when a person paid.'),
     ],
   },
   {
-    key: 'expenses', name: 'Expenses', about: 'Monthly totals from before you tracked single expenses, per currency.',
+    key: 'moneyIn', name: 'Other Credits', aliases: ['Money In'], about: 'Money that reached an account without an invoice.',
+    columns: [
+      { key: 'date', label: 'Credit date', aliases: ['Money in date'], kind: 'date', required: true, hint: '' },
+      { key: 'description', label: 'Description', kind: 'text', required: true, hint: 'Credit description.' },
+      { key: 'bank', label: 'Destination account code', aliases: ['Into bank code'], kind: 'text', required: true, hint: 'From the Payment Methods sheet. Sets the currency.' },
+      { key: 'amount', label: 'Amount', kind: 'money', required: true, hint: '' },
+      { key: 'kind', label: 'Credit type', aliases: ['Money in type'], kind: 'choice', required: true, choices: Object.keys(MONEY_IN_TYPES), choiceAliases: { 'for their expenses': 'Advance' }, hint: `One of: ${Object.keys(MONEY_IN_TYPES).join(', ')}.` },
+      { key: 'person', label: 'Payer', aliases: ['From person'], kind: 'text', hint: 'Required for Repayment and Advance.' },
+      { key: 'refund_of', label: 'Refund of', kind: 'choice', choices: ['Personal', 'Business'], choiceAliases: { freelance: 'Business' }, hint: 'Which spending a refund lowers. Empty means Personal.' },
+    ],
+  },
+  {
+    key: 'expenses', name: 'Expenses', about: 'Monthly spending totals by currency or account.',
     columns: [
       { key: 'month', label: 'Month', kind: 'month', required: true, hint: 'YYYY-MM, or any date in that month.' },
       currency('currency', 'Currency'),
+      { key: 'bank', label: 'Expense account code', aliases: ['Paid from bank code'], kind: 'text', hint: 'The account it was paid from, so its balance is right.' },
       { key: 'personal', label: 'Personal', kind: 'money', hint: '' },
       { key: 'business', label: 'Business', kind: 'money', hint: '' },
       { key: 'notes', label: 'Notes', kind: 'text', hint: '' },
     ],
   },
   {
-    key: 'settings', name: 'Settings', about: 'Your business profile and tracking start. One setting per row.',
+    key: 'settings', name: 'Settings', about: 'Business profile and tracking start.',
     columns: [
       { key: 'setting', label: 'Setting', kind: 'text', required: true, hint: 'One of the names listed below.' },
       { key: 'value', label: 'Value', kind: 'text', hint: '' },
@@ -190,6 +212,7 @@ export const SETTING_NAMES: Readonly<Record<string, string>> = {
   'Website': 'website',
   'First month tracked': 'first_month_tracked',
   'Default currency': 'home_currency',
+  ...Object.fromEntries(CURRENCIES.map(code => [`Usual ${code} account code`, `default_account_${code}`])),
 }
 
 /** Recognize earlier workbooks without advertising currency-level opening balances in new templates. */

@@ -5,6 +5,8 @@ export type FilterGroup<T> = {
   /** Whether a row belongs to an option. */
   test: (row: T, value: string) => boolean;
 };
+/** What the filter panel needs to know about a group: everything but its test. */
+export type FilterChoices = Omit<FilterGroup<never>, 'test'>;
 /** The chosen options of each group. A group that is missing or empty lets everything through. */
 export type FilterValues = Record<string, string[]>;
 
@@ -27,7 +29,7 @@ export const optionsIn = (values: readonly (string | null | undefined)[], label:
     .sort((a, b) => a.label.localeCompare(b.label));
 
 const pad = (value: number) => String(value).padStart(2, '0');
-export const PERIODS = [{ value: 'this-month', label: 'This Month' }, { value: 'last-month', label: 'Last Month' }, { value: 'this-year', label: 'This Year' }, { value: 'last-year', label: 'Last Year' }] as const;
+export const PERIODS = [{ value: 'this-month', label: 'Current Month' }, { value: 'last-month', label: 'Previous Month' }, { value: 'this-year', label: 'Current Year' }, { value: 'last-year', label: 'Previous Year' }] as const;
 export function inPeriod(date: string | null | undefined, period: string, today = new Date()): boolean {
   if (!date) return false;
   const year = today.getFullYear(), month = today.getMonth();

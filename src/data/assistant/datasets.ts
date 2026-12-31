@@ -1,4 +1,4 @@
-import { bankLedger, calculateInvoice, calculateMonthlyReport, calculateProject, calculateService, CURRENCIES, type Currency } from '../../domain'
+import { bankLedger, calculateInvoice, calculateMonthlyReport, calculateProject, calculateQuotation, calculateService, quotationStanding, CURRENCIES, type Currency } from '../../domain'
 import type { DbClient } from '../db'
 import { createRepositories, getLegacyOpeningBalance } from '../repositories'
 import { listCashExpenses } from '../repositories/cashExpenses'
@@ -22,8 +22,11 @@ interface Dataset {
 export const DATASETS = {
   monthly_summary: { about: 'Income, spending and what was left for each month and currency. Transfers between own accounts are not counted.', date: 'month', text: ['month', 'currency'], money: ['income', 'business_spending', 'personal_spending', 'total_spending', 'left_over'], numbers: [] },
   payments: { about: 'Money received from customers. A reversal is a negative amount.', date: 'date', text: ['date', 'month', 'year', 'code', 'customer', 'project', 'category', 'account', 'invoice', 'currency'], money: ['amount'], numbers: [] },
-  spending: { about: 'Money spent: dated expenses, monthly totals and vendor bill payments.', date: 'month', text: ['date', 'month', 'year', 'description', 'type', 'category', 'project', 'account', 'currency'], money: ['amount'], numbers: [] },
+  spending: { about: 'Your own spending: dated expenses, monthly totals and vendor bill payments. A refund is a negative amount. paid_by is a person who paid instead of an account.', date: 'month', text: ['date', 'month', 'year', 'description', 'type', 'category', 'project', 'account', 'paid_by', 'currency'], money: ['amount'], numbers: [] },
+  other_income: { about: 'Money that came in without an invoice and counts as income, such as interest and cashback.', date: 'date', text: ['date', 'month', 'year', 'description', 'account', 'currency'], money: ['amount'], numbers: [] },
+  people: { about: 'People you pay for, or who pay for you, with what is still open. direction says who owes whom. None of this is income or spending.', text: ['name', 'direction', 'currency'], money: ['amount'], numbers: [] },
   invoices: { about: 'Invoices, with what is still to be paid. Each record also shows days_old.', date: 'date', text: ['date', 'month', 'year', 'code', 'customer', 'project', 'status', 'currency'], money: ['billed', 'left_to_receive'], numbers: [] },
+  quotations: { about: 'Quotations and additional work for customers. status is Draft, Sent, Expired, Approved or Declined. type is Quotation or Additional Work. total includes tax.', date: 'date', text: ['date', 'month', 'year', 'code', 'type', 'customer', 'project', 'work', 'status', 'valid_until', 'approved_on', 'currency'], money: ['total'], numbers: [] },
   projects: { about: 'Projects, with the quoted fee and what has been received.', date: 'start_date', text: ['start_date', 'name', 'customer', 'category', 'status', 'currency'], money: ['quoted', 'received', 'left_to_receive'], numbers: ['agreed_hours'] },
   services: { about: 'Hourly or retained services for each month.', date: 'month', text: ['month', 'description', 'customer', 'billed', 'currency'], money: ['amount'], numbers: ['hours'] },
   hours: { about: 'Logged working hours.', date: 'date', text: ['date', 'month', 'year', 'customer', 'service', 'note'], money: [], numbers: ['hours'] },
@@ -34,7 +37,7 @@ export const DATASETS = {
 export type DatasetName = keyof typeof DATASETS
 export const DATASET_NAMES = Object.keys(DATASETS) as DatasetName[]
 
-const TYPES = { personal: 'Personal', freelance: 'Freelance', project: 'Project', business: 'Freelance' } as const
+const TYPES = { personal: 'Personal', freelance: 'Business', project: 'Project', business: 'Business' } as const
 const month = (date: string) => date.slice(0, 7)
 const day = (date: string | null) => date ? { date, month: month(date), year: date.slice(0, 4) } : { date: null, month: null, year: null }
 
@@ -82,19 +85,36 @@ export function readDataset(db: DbClient, name: DatasetName, today: string): Dat
     case 'spending': {
       const bills = new Map(r.payables.list().map(row => [row.id, row]))
       const spentOn = new Map(r.expenseCategories.list().map(row => [row.id, row.name]))
-      const items = r.expenseItems.list().map(row => ({ ...day(row.expense_date), description: row.description, type: TYPES[row.kind], category: spentOn.get(row.category_id ?? '') ?? null, project: project.get(row.project_id ?? '')?.name ?? null, account: account.get(row.bank_account_id) ?? null, currency: row.currency, amount: row.amount }))
+      const person = new Map(r.people.list().map(row => [row.id, row.name]))
+      const expenses = r.expenseItems.list()
+      const expenseById = new Map(expenses.map(row => [row.id, row]))
+      const items = expenses.filter(row => !row.for_person_id).map(row => ({ ...day(row.expense_date), description: row.description, type: TYPES[row.kind], category: spentOn.get(row.category_id ?? '') ?? null, project: project.get(row.project_id ?? '')?.name ?? null, account: account.get(row.bank_account_id ?? '') ?? null, paid_by: person.get(row.paid_by_person_id ?? '') ?? null, currency: row.currency, amount: row.amount }))
+      const refunds = r.moneyIn.list().filter(row => row.kind === 'refund').map(row => {
+        const expense = expenseById.get(row.expense_id ?? '')
+        return { ...day(row.received_date), description: `Refund: ${row.description}`, type: TYPES[expense?.kind ?? row.refund_of ?? 'personal'], category: spentOn.get(expense?.category_id ?? '') ?? null, project: project.get(expense?.project_id ?? '')?.name ?? null, account: account.get(row.bank_account_id) ?? null, paid_by: null, currency: row.currency, amount: -row.amount }
+      })
       const paidBills = r.payables.listPayments().flatMap(row => {
         const bill = bills.get(row.bill_id)
-        return bill ? [{ ...day(row.payment_date), description: `${bill.vendor}: ${bill.description}`, type: TYPES[bill.kind], category: null, project: null, account: account.get(row.bank_account_id) ?? null, currency: row.currency, amount: row.amount }] : []
+        return bill ? [{ ...day(row.payment_date), description: `${bill.vendor}: ${bill.description}`, type: TYPES[bill.kind], category: null, project: null, account: account.get(row.bank_account_id) ?? null, paid_by: null, currency: row.currency, amount: row.amount }] : []
       })
-      const totals = r.expenses.list().flatMap(row => ([['Personal', row.personal], ['Freelance', row.business]] as const).filter(([, amount]) => amount !== 0).map(([type, amount]) => ({
-        date: null, month: row.month, year: row.month.slice(0, 4), description: row.notes || 'Monthly total', type, category: null, project: null, account: account.get(row.bank_account_id ?? '') ?? null, currency: row.currency, amount })))
-      return [...items, ...paidBills, ...totals]
+      const totals = r.expenses.list().flatMap(row => ([['Personal', row.personal], ['Business', row.business]] as const).filter(([, amount]) => amount !== 0).map(([type, amount]) => ({
+        date: null, month: row.month, year: row.month.slice(0, 4), description: row.notes || 'Monthly total', type, category: null, project: null, account: account.get(row.bank_account_id ?? '') ?? null, paid_by: null, currency: row.currency, amount })))
+      return [...items, ...refunds, ...paidBills, ...totals]
+    }
+    case 'other_income': return r.moneyIn.list().filter(row => row.kind === 'interest' || row.kind === 'other').map(row => ({ ...day(row.received_date), description: row.description,
+      account: account.get(row.bank_account_id) ?? null, currency: row.currency, amount: row.amount }))
+    case 'people': {
+      const balances = r.people.balances()
+      return r.people.list().flatMap(row => (Object.entries(balances.get(row.id) ?? {}) as [Currency, number][]).map(([currency, amount]) => ({
+        name: row.name, direction: amount > 0 ? 'Receivable' : 'Payable', currency, amount: Math.abs(amount) })))
     }
     case 'invoices': return calculatedInvoices().map(({ invoice, calculation }) => ({
       ...day(invoice.invoice_date), code: invoice.code, customer: customer.get(invoice.customer_id) ?? null, project: project.get(invoice.project_id ?? '')?.name ?? null,
       status: calculation.status, currency: calculation.paid_currency, billed: calculation.paid_currency === invoice.currency ? invoice.billed_amount : invoice.alt_amount ?? null,
       left_to_receive: calculation.status === 'PAID' ? 0 : calculation.receivable, days_old: Math.round((Date.parse(today) - Date.parse(invoice.invoice_date)) / 86_400_000) }))
+    case 'quotations': return r.quotations.list().map(row => ({
+      ...day(row.quote_date), code: row.code, type: row.kind === 'additional' ? 'Additional Work' : 'Quotation', customer: customer.get(project.get(row.project_id)?.customer_id ?? '') ?? null, project: project.get(row.project_id)?.name ?? null,
+      work: row.items.map(item => item.description).join(', '), status: quotationStanding(row, today), valid_until: row.valid_until, approved_on: row.approved_on, currency: row.currency, total: calculateQuotation(row).total }))
     case 'projects': {
       const invoices = calculatedInvoices(), paid = payments()
       return projects.map(row => {

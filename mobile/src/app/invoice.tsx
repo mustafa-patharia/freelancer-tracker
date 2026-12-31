@@ -1,68 +1,125 @@
-import { Dropdown } from '../components/Dropdown';
-import { FormScroll } from '../components/FormScroll';
-import { LimeButton } from '../components/LimeButton';
-import { Input } from '../components/inputs';
-import MoneyField from '../components/MoneyField';
-import DateField from '../components/DateField';
 import { useState } from 'react';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { Button, Checkbox, Label, TextField } from 'heroui-native';
-import { Alert, Card } from '../components/surfaces';
-import { Text, View } from 'react-native';
-import { formatMoney, type Currency } from '../../../src/domain';
-import { getHomeCurrency } from '../../../src/data/repositories/settings';
+import { Button } from 'heroui-native';
+import { View } from 'react-native';
+import { billingStages, invoiceStages, calculateInvoice, calculateProject, uninvoicedFee, type Currency, formatMoney } from '../../../src/domain';
+import { billableAmount } from '../../../src/domain/projectCosts';
+import { defaultAccountKey, getHomeCurrency } from '../../../src/data/repositories/settings';
+import DateField from '../components/DateField';
+import { Dropdown } from '../components/Dropdown';
+import { FormScroll } from '../components/FormScroll';
+import { Section } from '../components/Section';
+import { Chips } from '../components/Chips';
+import { LimeButton } from '../components/LimeButton';
+import { AmountInput, CheckRow, InputRow, Outcome, Rows, ValueRow } from '../components/Rows';
+import { Alert } from '../components/surfaces';
 import { accountName, accountsFor, currencyOptions, startCurrency } from '../lib/accounts';
 import { useAppData } from '../lib/app-data';
-import { amountMinor, today, useForm } from '../lib/form';
+import { amountMinor, amountSoFar, today, useForm } from '../lib/form';
 
-export default function InvoiceScreen(){
-  const {id,projectId}=useLocalSearchParams<{id?:string;projectId?:string}>();const {repos,db}=useAppData();
-  const row=id?repos.invoices.getById(id):null,project=projectId?repos.projects.getById(projectId):null;
-  const expenses=repos.expenseItems.list(), allInvoices=repos.invoices.list();
-  const [serviceIds,setServiceIds]=useState<string[]>([...(row?.service_ids??[])]);
-  const [expenseIds,setExpenseIds]=useState<string[]>(expenses.filter(x=>x.invoice_id===row?.id).map(x=>x.id));
-  const form=useForm({date:row?.invoice_date??today(),customer:row?.customer_id??project?.customer_id??'',project:row?.project_id??project?.id??'',currency:row?.currency??project?.contract_currency??startCurrency(repos.bankAccounts.list(),getHomeCurrency(db)),bank:row?.pay_to_bank_id??'',base:row?String((row.billed_amount-(row.reimbursement_amount??0))/100):'',pct:row?.invoice_pct==null?'':String(row.invoice_pct*100),bonus:row?.bonus_received==null?'':String(row.bonus_received/100),alt:row?.alt_currency??'',altAmount:row?.alt_amount==null?'':String(row.alt_amount/100)});
-  const {values,change,busy,submit}=form;
-  const projects=repos.projects.list().filter(x=>x.customer_id===values.customer);
-  const services=repos.services.list().filter(x=>x.customer_id===values.customer&&x.currency===values.currency&&!allInvoices.some(inv=>inv.id!==row?.id&&inv.service_ids.includes(x.id)));
-  const extra=expenses.filter(x=>x.project_id===values.project&&x.cost_treatment==='excluded'&&x.project_currency===values.currency&&(!x.invoice_id||x.invoice_id===row?.id));
-  const reimbursement=extra.filter(x=>expenseIds.includes(x.id)).reduce((sum,x)=>sum+(x.project_amount??0),0);
-  const serviceTotal=services.filter(x=>serviceIds.includes(x.id)).reduce((sum,x)=>sum+(repos.services.calculate(x.id).amount??0),0);
+const SHARES = [25, 50, 75];
+
+/** The fee leads and is worked out from the project's quote and the ticked services, until one is typed. */
+export default function InvoiceScreen() {
+  const { id, projectId } = useLocalSearchParams<{ id?: string; projectId?: string }>(), { repos, db } = useAppData();
+  const row = id ? repos.invoices.getById(id) : null, start = projectId ? repos.projects.getById(projectId) : null;
+  const accounts = repos.bankAccounts.list(), customers = repos.customers.list(), expenses = repos.expenseItems.list(), allInvoices = repos.invoices.list();
+  /** The newest invoice of a customer, which says how that customer is usually billed. */
+  const latest = (customer: string) => row ? undefined : allInvoices.find(invoice => invoice.customer_id === customer);
+  const usualCurrency = (customer: string) => latest(customer)?.currency ?? startCurrency(accounts, getHomeCurrency(db));
+  const firstCustomer = row?.customer_id ?? start?.customer_id ?? (customers.length === 1 ? customers[0]!.id : '');
+  const form = useForm({
+    date: row?.invoice_date ?? today(), customer: firstCustomer, project: row?.project_id ?? start?.id ?? '', currency: (row?.currency ?? start?.contract_currency ?? usualCurrency(firstCustomer)) as string,
+    bank: row?.pay_to_bank_id ?? '', fee: row ? String((row.billed_amount - (row.reimbursement_amount ?? 0)) / 100) : '', pct: row?.invoice_pct == null ? '' : String(Number((row.invoice_pct * 100).toFixed(4))),
+    bonus: row?.bonus_received == null ? '' : String(row.bonus_received / 100), alt: (row?.alt_currency ?? '') as string, altAmount: row?.alt_amount == null ? '' : String(row.alt_amount / 100),
+  });
+  const { values, change, busy, submit } = form, currency = values.currency as Currency;
+  const [serviceIds, setServiceIds] = useState<string[]>([...(row?.service_ids ?? [])]), [expenseIds, setExpenseIds] = useState<string[]>(expenses.filter(item => item.invoice_id === row?.id).map(item => item.id));
+  /** The project's agreed payment stages and additional work. A price with no stages is simply the project's uninvoiced fee. */
+  const stagesOf = (project: string) => project ? billingStages(repos.quotations.listByProject(project), allInvoices.filter(invoice => invoice.id !== row?.id)).filter(item => !item.invoice_id && (item.quotation.stages.length > 0 || item.quotation.kind === 'additional')) : [];
+  /** The next stage of the agreed schedule is the likely one. */
+  const nextStage = (project: string) => stagesOf(project).sort((a, b) => a.quotation.kind.localeCompare(b.quotation.kind) * -1).slice(0, 1).map(item => item.key);
+  const [stageKeys, setStageKeys] = useState<string[]>(row ? invoiceStages(row) : nextStage(start?.id ?? ''));
+  // A typed fee stays as typed. Before that it follows the project and the services.
+  const [typed, setTyped] = useState(!!row), [more, setMore] = useState(!!row && (row.invoice_pct != null || row.bonus_received != null || !!row.alt_currency));
+  const toggle = (id: string) => (on: boolean) => (old: string[]) => on ? [...old, id] : old.filter(item => item !== id);
+
+  const projects = repos.projects.list().filter(item => item.customer_id === values.customer), project = projects.find(item => item.id === values.project);
+  const services = repos.services.list().filter(item => item.customer_id === values.customer && item.currency === currency && !allInvoices.some(invoice => invoice.id !== row?.id && invoice.service_ids.includes(item.id)))
+    .map(item => ({ ...item, amount: repos.services.calculate(item.id).amount }));
+  const serviceTotal = services.reduce((sum, item) => sum + (serviceIds.includes(item.id) ? item.amount ?? 0 : 0), 0);
   // Unchanged services keep the fee they were billed at, even if hours were logged since.
-  const sameServices=!!row&&values.project===(row.project_id??'')&&serviceIds.length===row.service_ids.length&&serviceIds.every(x=>row.service_ids.includes(x));
-  const billedServices=sameServices&&row.project_id?row.billed_service_amount??serviceTotal:serviceTotal;
-  const banks=accountsFor(repos.bankAccounts.list(),'receive_payments',row?.pay_to_bank_id).filter(x=>x.currency===values.currency||x.currency===values.alt);
-  const currencies=currencyOptions(repos.bankAccounts.list(),row?.currency,row?.alt_currency,values.currency,values.alt);
-  const others=currencies.filter(x=>x.value!==values.currency);
-  const keys=[
-    {key:'customer',label:'Customer',options:repos.customers.list().map(x=>({value:x.id,label:x.client_name}))},
-    {key:'project',label:'Project (optional)',options:[{value:'',label:'No Project'},...projects.map(x=>({value:x.id,label:x.name}))]},
-    {key:'currency',label:'Invoice Currency',options:currencies},
-    // Nothing to offer when every account is in the invoice's own currency.
-    ...(others.length?[{key:'alt' as const,label:'Alternative Currency (optional)',options:[{value:'',label:'None'},...others]}]:[]),
-    {key:'bank',label:'Pay To',options:banks.map(x=>({value:x.id,label:accountName(x)+', '+x.currency}))},
-  ] as const;
-  let total='—';try{total=formatMoney(amountMinor(values.base||'0',true)+reimbursement,values.currency as Currency);}catch{}
-  const fields=[['base','Project and Service Fee (before expenses)'],['pct','Project Milestone % (optional)'],['bonus','Bonus Received (optional)']] as const;
-  return <FormScroll className="flex-1 bg-background" contentContainerClassName="px-5 pt-4 gap-4 pb-8">
-    <Stack.Screen options={{title:row?'Edit Invoice':'New Invoice'}}/>
-    <Card><Card.Body className="gap-4"><DateField label="Invoice Date" value={values.date} onChange={v=>change('date',v)}/>
-    {keys.map(({key,label,options})=><Dropdown key={key} label={label} options={options} value={values[key]} onChange={value=>{change(key,value as never);if(key==='customer'){change('project','');setServiceIds([]);setExpenseIds([]);}if(key==='project'){setExpenseIds([]);const p=projects.find(x=>x.id===value);if(p?.contract_currency){change('currency',p.contract_currency);change('bank','');change('alt','');setServiceIds([]);}}if(key==='currency'){setServiceIds([]);setExpenseIds([]);change('bank','');change('alt','');}if(key==='alt')change('bank','');}}/>)}
-    {!!values.alt&&<MoneyField label="Alternative Invoice Total" currency={values.alt as Currency} value={values.altAmount} onChange={v=>change('altAmount',v)} required/>}
-    </Card.Body></Card>
-    {!!services.length&&<Card><Card.Body className="gap-3"><Card.Title>Services</Card.Title>{services.map(x=><View key={x.id} className="flex-row items-center gap-3"><Checkbox variant="secondary" accessibilityLabel={x.description} isSelected={serviceIds.includes(x.id)} onSelectedChange={v=>setServiceIds(old=>v?[...old,x.id]:old.filter(i=>i!==x.id))}/><Text className="font-normal flex-1 text-foreground">{x.description}, {formatMoney(repos.services.calculate(x.id).amount??0,x.currency)}</Text></View>)}<Text className="font-normal text-muted">Selected Services: {formatMoney(billedServices,values.currency as Currency)}</Text>{!values.project&&<Button variant="outline" onPress={()=>change('base',String(serviceTotal/100))}>Use Service Total</Button>}</Card.Body></Card>}
-    {!!extra.length&&<Card><Card.Body className="gap-3"><Card.Title>Reimbursable Expenses</Card.Title>{extra.map(x=><View key={x.id} className="flex-row items-center gap-3"><Checkbox variant="secondary" accessibilityLabel={x.description} isSelected={expenseIds.includes(x.id)} onSelectedChange={v=>setExpenseIds(old=>v?[...old,x.id]:old.filter(i=>i!==x.id))}/><Text className="font-normal flex-1 text-foreground">{x.description}, {formatMoney(x.project_amount??0,values.currency as Currency)}</Text></View>)}</Card.Body></Card>}
-    <Card><Card.Body className="gap-4">{fields.map(([key,label])=>key==='pct'?<TextField key={key}><Label>{label}</Label><Input value={values[key]} onChangeText={v=>change(key,v)} keyboardType="decimal-pad"/></TextField>:<MoneyField key={key} label={label} currency={values.currency as Currency} value={values[key]} onChange={v=>change(key,v)}/>)}<Text className="font-normal text-muted">Reimbursements: {formatMoney(reimbursement,values.currency as Currency)}</Text><Card.Title>Total: {total}</Card.Title></Card.Body></Card>
-    {!!form.error&&<Alert status="danger"><Alert.Content><Alert.Description>{form.error}</Alert.Description></Alert.Content></Alert>}
-    <LimeButton isDisabled={busy||!values.bank||!values.customer} onPress={()=>void submit(async()=>{
-      if(id&&!row)throw new Error('Invoice not found.');
-      if(!/^\d{4}-\d{2}-\d{2}$/.test(values.date))throw new Error('Enter a valid date.');
-      const pct=values.pct.trim()?Number(values.pct)/100:null;if(pct!==null&&(!Number.isFinite(pct)||pct<0||pct>1))throw new Error('Enter a milestone between 0 and 100%.');
-      const billed=amountMinor(values.base||'0',true)+reimbursement;
-      if(!sameServices&&serviceIds.some(i=>repos.services.calculate(i).amount==null))throw new Error('Complete pricing on the selected services first.');
-      if(!(sameServices&&!row.project_id)&&billed-reimbursement<billedServices)throw new Error('Invoice fee must cover the selected services.');
-      const input={invoice_date:values.date,customer_id:values.customer,project_id:values.project||null,currency:values.currency as Currency,pay_to_bank_id:values.bank,billed_amount:billed,invoice_pct:pct,bonus_received:values.bonus?amountMinor(values.bonus,true):null,alt_currency:values.alt?(values.alt as Currency):null,alt_amount:values.alt?amountMinor(values.altAmount):null,service_ids:serviceIds,expense_ids:expenseIds};
-      const saved=row?await repos.invoices.update(row.id,input):await repos.invoices.create(input);router.replace({pathname:'/invoice-detail',params:{id:saved.id}});
+  const sameServices = !!row && values.project === (row.project_id ?? '') && serviceIds.length === row.service_ids.length && serviceIds.every(item => row.service_ids.includes(item));
+  const billedServices = sameServices && row.project_id ? row.billed_service_amount ?? serviceTotal : serviceTotal;
+
+  const quoted = project && project.contract_currency === currency ? calculateProject(project, [], []).expected : null;
+  const uninvoiced = quoted == null || !project ? null : uninvoicedFee(project, quoted, allInvoices.filter(invoice => invoice.project_id === project.id && invoice.id !== row?.id)
+    .map(invoice => ({ invoice, calculation: calculateInvoice(invoice, [], repos.services.list().map(item => ({ id: item.id, currency: item.currency, amount: repos.services.calculate(item.id).amount }))) })));
+  // A stage larger than what is left was already billed as part of a typed fee.
+  const stages = stagesOf(values.project).filter(item => item.quotation.currency === currency && (uninvoiced == null || item.amount <= uninvoiced)), staged = stages.reduce((sum, item) => sum + (stageKeys.includes(item.key) ? item.amount : 0), 0);
+  const pct = Number(values.pct), share = quoted != null && values.pct.trim() && pct > 0 && pct <= 100 ? Math.round(quoted * pct / 100) : null;
+  const suggested = (staged || (share ?? uninvoiced ?? 0)) + serviceTotal, fee = typed ? values.fee : suggested ? String(suggested / 100) : '';
+  const suggest = (part: string) => { change('pct', part); setTyped(false); };
+  const chips = stages.length ? [] : uninvoiced ? [{ label: `Uninvoiced ${formatMoney(uninvoiced, currency)}`, on: !typed && share == null, pick: () => suggest('') },
+    ...SHARES.filter(value => quoted! * value / 100 <= uninvoiced).map(value => ({ label: `${value}%`, on: !typed && pct === value, pick: () => suggest(String(value)) }))]
+    : typed && serviceTotal > 0 && amountSoFar(fee) !== serviceTotal ? [{ label: `Services ${formatMoney(serviceTotal, currency)}`, on: false, pick: () => setTyped(false) }] : [];
+
+  const refunds = new Map<string, number>(); for (const item of repos.moneyIn.list()) if (item.expense_id) refunds.set(item.expense_id, (refunds.get(item.expense_id) ?? 0) + item.amount);
+  // An expense already on this invoice keeps the amount it was billed at, even if a refund came later.
+  const billable = (item: (typeof expenses)[number]) => row && item.invoice_id === row.id ? item.billed_amount ?? item.project_amount ?? 0 : billableAmount(item, refunds.get(item.id) ?? 0);
+  const extra = expenses.filter(item => item.project_id === values.project && item.cost_treatment === 'excluded' && item.project_currency === currency && (!item.invoice_id || item.invoice_id === row?.id) && billable(item) > 0);
+  const reimbursement = extra.reduce((sum, item) => sum + (expenseIds.includes(item.id) ? billable(item) : 0), 0);
+
+  const banks = accountsFor(accounts, 'receive_payments', row?.pay_to_bank_id).filter(item => item.currency === currency || item.currency === values.alt), usable = (bank?: string | null) => banks.find(item => item.id === bank)?.id;
+  const bank = usable(values.bank) ?? usable(latest(values.customer)?.pay_to_bank_id) ?? usable(repos.settings.get(defaultAccountKey(currency))) ?? (banks.length === 1 ? banks[0]!.id : '');
+  const currencies = currencyOptions(accounts, row?.currency, row?.alt_currency, currency, values.alt), alternatives = currencies.filter(item => item.value !== currency);
+
+  const setCurrency = (value: string) => { change('currency', value); change('alt', ''); change('bank', ''); setServiceIds([]); setExpenseIds([]); };
+  const setProject = (value: string) => { const next = repos.projects.getById(value)?.contract_currency; change('project', value); change('pct', ''); setExpenseIds([]); setStageKeys(nextStage(value)); if (next && next !== currency) setCurrency(next); };
+  const setCustomer = (value: string) => { change('customer', value); change('project', ''); setStageKeys([]); change('pct', ''); setCurrency(usualCurrency(value)); };
+  const total = amountSoFar(fee) + reimbursement;
+
+  return <FormScroll className="flex-1 bg-background" contentContainerClassName="px-4 pt-4 gap-4 pb-8">
+    <Stack.Screen options={{ title: row ? 'Edit Invoice' : 'New Invoice' }}/>
+    <View className="gap-2">
+      <AmountInput label="Fee" currency={currency} value={fee} onChange={value => { change('fee', value); setTyped(true); if (!typed && SHARES.includes(pct)) change('pct', ''); }}/>
+      <Chips chips={chips}/>
+    </View>
+    <Rows>
+      <Dropdown look="row" label="Customer" placeholder="Select" options={customers.map(item => ({ value: item.id, label: item.client_name }))} value={values.customer} onChange={setCustomer}/>
+      {(projects.length > 0 || !!values.project) && <Dropdown look="row" label="Project" options={[{ value: '', label: 'None' }, ...projects.map(item => ({ value: item.id, label: item.name }))]} value={values.project} onChange={setProject}/>}
+      {currencies.length > 1 && !project?.contract_currency && <Dropdown look="row" label="Currency" options={currencies} value={currency} onChange={setCurrency}/>}
+      <Dropdown look="row" label="Account" placeholder="Select" options={banks.map(item => ({ value: item.id, label: `${accountName(item)}, ${item.currency}` }))} value={bank} onChange={value => change('bank', value)}/>
+      <DateField look="row" label="Date" value={values.date} onChange={value => change('date', value)}/>
+    </Rows>
+    {stages.length > 0 && <Section title="Payment Stages">
+      <Rows>{stages.map(item => <CheckRow key={item.key} label={item.id !== 'full' ? item.label : item.quotation.items.map(line => line.description).join(', ')} value={formatMoney(item.amount, currency)} on={stageKeys.includes(item.key)} onChange={on => { setStageKeys(toggle(item.key)(on)); if (!row) setTyped(false); }}/>)}</Rows></Section>}
+    {services.length > 0 && <Section title="Services">
+      <Rows>{services.map(item => <CheckRow key={item.id} label={item.description} value={item.amount == null ? 'No Rate' : formatMoney(item.amount, currency)} on={serviceIds.includes(item.id)} onChange={on => setServiceIds(toggle(item.id)(on))}/>)}</Rows></Section>}
+    {extra.length > 0 && <Section title="Billable Expenses">
+      <Rows>{extra.map(item => <CheckRow key={item.id} label={item.description} value={formatMoney(billable(item), currency)} on={expenseIds.includes(item.id)} onChange={on => setExpenseIds(toggle(item.id)(on))}/>)}</Rows></Section>}
+    {more ? <Rows>
+      <InputRow label="Milestone (%)" value={values.pct} onChangeText={value => change('pct', value)} placeholder="Optional" keyboardType="decimal-pad"/>
+      <InputRow label={`Bonus (${currency})`} value={values.bonus} onChangeText={value => change('bonus', value)} placeholder="Optional" keyboardType="decimal-pad"/>
+      {alternatives.length > 0 && <Dropdown look="row" label="Second Currency" options={[{ value: '', label: 'None' }, ...alternatives]} value={values.alt} onChange={value => { change('alt', value); change('bank', ''); }}/>}
+      {!!values.alt && <InputRow label={`Total (${values.alt})`} value={values.altAmount} onChangeText={value => change('altAmount', value)} placeholder="Required" keyboardType="decimal-pad"/>}
+    </Rows> : <Rows><ValueRow label="Additional Details" value="" onPress={() => setMore(true)}/></Rows>}
+    <Outcome lines={[...(reimbursement > 0 ? [['Fee', formatMoney(amountSoFar(fee), currency)], ['Expenses', formatMoney(reimbursement, currency)]] as [string, string][] : []), ['Invoice Total', formatMoney(total, currency)],
+      ...(uninvoiced != null ? [['Uninvoiced', formatMoney(Math.max(0, uninvoiced - Math.max(0, amountSoFar(fee) - billedServices)), currency)] as [string, string]] : [])]}/>
+    {!customers.length && <Button variant="outline" onPress={() => router.push('/customer')}>New Customer</Button>}
+    {!banks.length && <Button variant="outline" onPress={() => router.push(accounts.length ? '/banks' : '/bank')}>{accounts.length ? 'Payment Methods' : 'New Account'}</Button>}
+    {!!form.error && <Alert status="danger"><Alert.Indicator/><Alert.Content><Alert.Description>{form.error}</Alert.Description></Alert.Content></Alert>}
+    <LimeButton isDisabled={busy || !bank || !values.customer || (!row && !total)} onPress={() => void submit(async () => {
+      if (id && !row) throw new Error('Invoice not found.');
+      const part = values.pct.trim() ? pct / 100 : null; if (part !== null && (!Number.isFinite(part) || part < 0 || part > 1)) throw new Error('Enter a milestone between 0 and 100%.');
+      const billed = amountMinor(fee || '0', true) + reimbursement;
+      if (!sameServices && services.some(item => serviceIds.includes(item.id) && item.amount == null)) throw new Error('Complete pricing on the selected services first.');
+      if (!(sameServices && !row.project_id) && billed - reimbursement < billedServices) throw new Error('The fee must cover the selected services.');
+      if (billed - reimbursement < staged + (values.project ? billedServices : 0)) throw new Error('The fee must cover the selected payment stages.');
+      const input = { quote_stages: stages.filter(item => stageKeys.includes(item.key)).map(item => item.key), invoice_date: values.date, customer_id: values.customer, project_id: values.project || null, currency, pay_to_bank_id: bank, billed_amount: billed, invoice_pct: part, bonus_received: values.bonus ? amountMinor(values.bonus, true) : null,
+        alt_currency: values.alt ? values.alt as Currency : null, alt_amount: values.alt ? amountMinor(values.altAmount) : null, service_ids: serviceIds, expense_ids: expenseIds };
+      const saved = row ? await repos.invoices.update(row.id, input) : await repos.invoices.create(input);
+      router.replace({ pathname: '/invoice-detail', params: { id: saved.id } });
     })}>Save Invoice</LimeButton>
   </FormScroll>;
 }

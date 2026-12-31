@@ -1,0 +1,31 @@
+{
+  "name": "freelancer-tracker-dark",
+  "font": "Albert Sans",
+  "description": "The app's dark mode, built from the gunmetal scale",
+  "dark": true,
+  "radius": { "node": 16, "cluster": 24, "actor": 14 },
+  "strokeWidth": 1,
+  "lineWidth": 1.4,
+  "canvas": "#091211",
+  "page": "#091211",
+  "pageCard": "#162222",
+  "pageBorder": "#1D2D2C",
+  "text": "#F5F5F5",
+  "muted": "#B0B0B0",
+  "icon": "#F5F5F5",
+  "line": "#7E8C8A",
+  "edgeText": "#D1D1D1",
+  "lifeline": "#38504F",
+  "cluster": { "fill": "#101C1B", "stroke": "#243837", "text": "#B0B0B0" },
+  "note": { "fill": "#5D2712", "stroke": "#B24F22", "text": "#FFDCC9" },
+  "classes": {
+    "lav": { "fill": "#3E326D", "stroke": "#7868BA", "text": "#EDE8FF" },
+    "mint": { "fill": "#385A21", "stroke": "#73AC43", "text": "#E7FCD5" },
+    "sky": { "fill": "#38504F", "stroke": "#7E8C8A", "text": "#F5F5F5" },
+    "peach": { "fill": "#5D2712", "stroke": "#B24F22", "text": "#FFDCC9" },
+    "yellow": { "fill": "#873B1A", "stroke": "#D9632A", "text": "#FFF0E8" },
+    "grey": { "fill": "#1D2D2C", "stroke": "#526462", "text": "#F5F5F5" },
+    "decision": { "fill": "#5D2712", "stroke": "#FE7733", "text": "#FFDCC9", "dash": "4 3" },
+    "ext": { "fill": "#091211", "stroke": "#7E8C8A", "text": "#F5F5F5" }
+  }
+}

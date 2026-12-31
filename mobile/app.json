@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Freelancer Tracker",
+    "name": "Toucan",
     "slug": "mobile",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -19,7 +19,7 @@
       "allowBackup": false,
       "predictiveBackGestureEnabled": false,
       "package": "com.patharia.freelancertracker.mobile",
-      "versionCode": 1,
+      "versionCode": 9,
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.READ_EXTERNAL_STORAGE",
@@ -36,9 +36,43 @@
       "expo-sharing",
       "expo-font",
       [
+        "expo-widgets",
+        {
+          "enableAndroid": true,
+          "widgets": [
+            {
+              "name": "AccountBalances",
+              "displayName": "Account Balances",
+              "description": "Payment method balances by currency",
+              "ios": null,
+              "android": { "initialLayout": "./src/widgets/AccountBalances.tsx" }
+            },
+            {
+              "name": "InvoicesToCollect",
+              "displayName": "To Collect",
+              "description": "Unpaid invoice totals by currency",
+              "ios": null,
+              "android": { "initialLayout": "./src/widgets/InvoicesToCollect.tsx" }
+            },
+            {
+              "name": "QuickAdd",
+              "displayName": "Quick Add",
+              "description": "Start an expense, invoice, or another record",
+              "ios": null,
+              "android": {
+                "minHeight": 64,
+                "targetCellHeight": 1,
+                "resizeMode": "horizontal",
+                "initialLayout": "./src/widgets/QuickAdd.tsx"
+              }
+            }
+          ]
+        }
+      ],
+      [
         "expo-local-authentication",
         {
-          "faceIDPermission": "Allow Freelancer Tracker to authenticate access to your financial data."
+          "faceIDPermission": "Allow Toucan to authenticate access to your financial data."
         }
       ]
     ],

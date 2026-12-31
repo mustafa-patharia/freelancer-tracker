@@ -125,7 +125,7 @@ test('a lone CSV is recognised by its headers', async () => {
 
 test('the template has every sheet with its header row', () => {
   const { tables, ignored } = readWorkbook(buildTemplate())
-  expect(ignored).toEqual(['How to fill'])
+  expect(ignored).toEqual(['Instructions'])
   expect(Object.keys(tables).sort()).toEqual(TEMPLATE_SHEETS.map(sheet => sheet.key).sort())
   expect(Object.values(tables).every(rows => rows.length === 0)).toBe(true)
 })
@@ -181,7 +181,7 @@ test('review lists the records in each sheet, with what happens to every row', a
   ])
   expect(records('projects')[0]).toMatchObject({ title: 'Storefront rebuild', detail: 'C-001, In Progress' })
   expect(records('payments')[0]!.detail).toBe('90000, BNK-INR, 2026-02-10, Received')
-  expect(records('expenses')[0]!.detail).toBe('INR, Personal ₹25,000, Business ₹3,000')
+  expect(records('expenses')[0]!.detail).toBe('INR, Personal ₹\u00A025,000, Business ₹\u00A03,000')
   for (const sheet of counts) expect(sheet.records).toHaveLength(sheet.added + sheet.existing + sheet.skipped)
 })
 

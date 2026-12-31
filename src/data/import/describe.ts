@@ -16,8 +16,9 @@ const LINES: Record<SheetKey, { title: (read: Read) => string; detail: (read: Re
   invoices: { title: read => read('code'), detail: read => [read('customer'), read('invoice_date'), read('billed_amount')] },
   payments: { title: read => read('invoice'), detail: read => [read('amount'), read('bank'), read('date_received'), read('status')] },
   transfers: { title: read => `${read('from')} to ${read('to')}`, detail: read => [read('date'), read('sent'), label('Received', read('received')), read('notes')] },
-  expenseItems: { title: read => read('description'), detail: read => [read('date'), read('amount'), read('bank'), read('type')] },
-  expenses: { title: read => read('month'), detail: read => [read('currency'), label('Personal', read('personal')), label('Business', read('business'))] },
+  expenseItems: { title: read => read('description'), detail: read => [read('date'), read('amount'), read('bank'), read('type'), label('Beneficiary', read('for_person')), label('Third-party payer', read('paid_by'))] },
+  moneyIn: { title: read => read('description'), detail: read => [read('date'), read('amount'), read('bank'), read('kind'), label('Payer', read('person'))] },
+  expenses: { title: read => read('month'), detail: read => [read('currency'), read('bank'), label('Personal', read('personal')), label('Business', read('business'))] },
   settings: { title: read => read('setting'), detail: read => [read('value')] },
 }
 

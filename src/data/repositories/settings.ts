@@ -101,3 +101,6 @@ export function listLegacyOpeningBalances(executor: DbExecutor) {
   return CURRENCIES.map(currency => ({ currency, amount: getLegacyOpeningBalance(executor, currency) }))
     .filter(({ amount }) => amount !== 0)
 }
+
+/** The account expenses in a currency are usually paid from, chosen beforehand on a new expense. */
+export const defaultAccountKey = (currency: Currency) => `default_account_${currency}`

@@ -9,6 +9,9 @@
   --font-semibold: 'AlbertSemiBold';
   --font-bold: 'JakartaBold';
   --font-display: 'JakartaSemiBold';
+  /* The one large size: a tab's title, or the amount that leads a screen. */
+  --text-title: 34px;
+  --text-title--line-height: 44px;
   --radius: 9px;
   --field-radius: 20px;
   --field-border-width: 1px;
@@ -327,7 +330,8 @@
 
 /* HeroUI's small button is 40 high; every touch target here is at least 44. */
 @layer components {
-  .button__root--size-sm { height: 44px; }
+  .button__root--size-sm { height: 44px; padding-inline: 16px; gap: 8px; }
+  .button__root--size-lg { padding-inline: 24px; gap: 8px; }
 }
 
 /* One button rule: gunmetal (primary, from --accent; silver in dark) everywhere. Lime (secondary) only for
@@ -335,5 +339,21 @@
 @layer components {
   .button__root--variant-secondary { background-color: var(--color-lime-500); }
   .button__label--variant-secondary { color: var(--color-ink-500); }
-  .button__root--variant-outline { border-color: var(--color-foreground); }
+  /* 15 and the outline of 1 make 16. */
+  .button__root--variant-outline { border-color: var(--color-foreground); padding-inline: 15px; }
+  .button__root--is-icon-only, .link-button__root { padding: 0; }
+  /* The choices in a list start under the field's own text: 12 around the list and 4 here. */
+  .select__item { padding-inline: 4px; }
+  /* A name stands 8 above its field, whether it is typed, picked or a date. The library has 6. */
+  .text-field__root { gap: 8px; }
+  .tabs__trigger { padding-block: 8px; }
+  /* An icon of 40 in a row puts its text, and the divider (ml-18), at 72. */
+  .list-group__item { gap: 16px; }
+  /* Text starts at 16 in every kind of field, typed, picked or a date: 15 and the outline of 1. */
+  .input__input, .select__trigger--variant-default { padding-inline: 15px; }
+  /* With the outline and a text line of 24, a picked field is 48 high, the same as a typed one. */
+  .select__trigger--variant-default { padding-block: 11px; }
+  .input-group__prefix, .input-group__suffix { padding-inline: 16px; }
+  /* A pill stands on the page as a card does: white in light, never the page's own grey. */
+  .tabs__list--variant-primary { background-color: var(--color-surface); border-width: 1px; border-color: var(--color-card-edge); }
 }

@@ -1,6 +1,7 @@
 // @ts-ignore Bun provides bun:test for running unit and repository tests.
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { calculateInvoice, toMinorUnits } from '../../domain/index'
+import { dashboardAccounts, DASHBOARD_ACCOUNT_ORDER_KEY } from '../dashboardAccounts'
 import { openDatabase, setDbDriver, type DbClient } from '../db'
 import { applyMigration001 } from '../migrations/001_initial'
 import { runMigrations } from '../migrations/index'
@@ -20,6 +21,19 @@ beforeEach(async () => {
 afterEach(() => {
   db.close()
   setDbDriver(null)
+})
+
+test('dashboard cards follow the saved order and append newly visible accounts', () => {
+  const bank = repos.bankAccounts.create({ bank_name: 'Example Bank', holder: 'Example', currency: 'INR' })
+  const cash = repos.bankAccounts.create({ kind: 'cash', bank_name: 'Wallet', currency: 'INR' })
+  const hidden = repos.bankAccounts.create({ bank_name: 'Example Savings', holder: 'Example', currency: 'INR', show_on_dashboard: 0 })
+  const cards = () => dashboardAccounts(repos.bankAccounts.list(), repos.settings.get(DASHBOARD_ACCOUNT_ORDER_KEY)).map(account => account.id)
+
+  expect(cards()).toEqual([bank.id, cash.id])
+  repos.settings.set(DASHBOARD_ACCOUNT_ORDER_KEY, JSON.stringify([cash.id, hidden.id, cash.id, 'removed-account', bank.id]))
+  expect(cards()).toEqual([cash.id, bank.id])
+  const newBank = repos.bankAccounts.create({ bank_name: 'Another Example Bank', holder: 'Example', currency: 'INR' })
+  expect(cards()).toEqual([cash.id, bank.id, newBank.id])
 })
 
 function seedBasics() {
@@ -88,6 +102,10 @@ test('migrations run once from empty, seed categories/settings, and enforce fore
     { version: 12, name: '012_sync_queue' },
     { version: 13, name: '013_phone_appearance' },
     { version: 14, name: '014_expense_categories' },
+    { version: 15, name: '015_people_money_in' },
+    { version: 16, name: '016_expense_links' },
+    { version: 17, name: '017_customer_logos' },
+    { version: 18, name: '018_quotations' },
   ])
 
   const fkRow = db.execute<{ foreign_keys: number }>('PRAGMA foreign_keys')
@@ -177,7 +195,7 @@ test('settings, categories, customers, bankAccounts, projects, services, timeLog
     linked_project_id: project.id,
   })
   expect(service.code).toBe('SVC-0001')
-  expect(() => repos.projects.update(project.id, { customer_id: 'different-customer' })).toThrow('linked services and invoices')
+  expect(() => repos.projects.update(project.id, { customer_id: 'different-customer' })).toThrow('linked quotations, services and invoices')
   const updatedService = repos.services.update(service.id, { notes: 'Includes weekend SLA' })
   expect(updatedService.notes).toBe('Includes weekend SLA')
 
@@ -617,7 +635,7 @@ test('migrations 002 to 004 upgrade a version 1 database and keep paid invoices 
     VALUES ('e1', '2026-12', 5000, 700, ?, ?)`, [at, at])
   db.execute(`INSERT INTO settings (key, value, created_at, updated_at) VALUES ('opening_savings_inr', '250000', ?, ?)`, [at, at])
 
-  expect(await runMigrations(db)).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14])
+  expect(await runMigrations(db)).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18])
   expect(await runMigrations(db)).toEqual([])
 
   // An INR invoice paid ⃃40 into a dirham bank: the payment keeps AED and the invoice gains AED 40 as its
@@ -735,7 +753,7 @@ test('masters protect their active project, service, invoice and payment referen
   expect(repos.bankAccounts.softDelete(separateBank.id)).toBe(true)
   expect(repos.bankAccounts.canDelete(separateBank.id)).toBe(false)
 
-  expect(() => repos.projects.softDelete(project.id)).toThrow('has invoices')
+  expect(() => repos.projects.softDelete(project.id)).toThrow('invoices')
   expect(repos.services.softDelete(service.id)).toBe(true)
   expect(() => repos.customers.softDelete(customerA.id)).toThrow('used by a project, service or invoice')
   expect(await repos.invoices.softDelete(invoice.id)).toBe(true)

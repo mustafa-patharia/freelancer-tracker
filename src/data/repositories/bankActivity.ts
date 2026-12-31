@@ -7,7 +7,7 @@ export type BankActivity = {
   title: string
   description: string
   change: number
-  source: 'invoice' | 'expense' | 'legacy-expense' | 'bill' | 'transfer'
+  source: 'invoice' | 'expense' | 'legacy-expense' | 'bill' | 'transfer' | 'money-in'
   sourceId: string
 }
 
@@ -18,6 +18,7 @@ export function readBankActivity(db: DbClient, bankId: string): BankActivity[] {
   const banks = new Map(r.bankAccounts.list().map(bank => [bank.id, bank.nickname || bank.bank_name]))
   const invoices = new Map(r.invoices.list().map(invoice => [invoice.id, invoice.code]))
   const bills = new Map(r.payables.list().map(bill => [bill.id, bill]))
+  const people = new Map(r.people.list().map(person => [person.id, person.name]))
   const rows: BankActivity[] = []
   for (const p of r.payments.list()) {
     if (p.bank_account_id !== bankId || p.status !== 'Received' || !p.date_received) continue
@@ -27,13 +28,19 @@ export function readBankActivity(db: DbClient, bankId: string): BankActivity[] {
   }
   for (const e of r.expenseItems.list()) {
     if (e.bank_account_id !== bankId) continue
-    rows.push({ key: 'expense:' + e.id, date: e.expense_date, title: e.description, description: e.kind + ' expense',
+    rows.push({ key: 'expense:' + e.id, date: e.expense_date, title: e.description, description: e.for_person_id ? 'Recoverable, ' + (people.get(e.for_person_id) ?? 'person') : e.kind + ' expense',
       change: -e.amount, source: 'expense', sourceId: e.id })
   }
   for (const e of r.expenses.list()) {
     if (e.bank_account_id !== bankId || !e.personal && !e.business) continue
     rows.push({ key: 'legacy:' + e.id, date: e.month, title: e.notes || 'Historical expense',
       description: 'Monthly entry', change: -e.personal - e.business, source: 'legacy-expense', sourceId: e.id })
+  }
+  const kinds = { refund: 'Refund', repayment: 'Repayment', held: 'Advance', interest: 'Interest or cashback', other: 'Other income' }
+  for (const m of r.moneyIn.list()) {
+    if (m.bank_account_id !== bankId) continue
+    rows.push({ key: 'money-in:' + m.id, date: m.received_date, title: m.description,
+      description: [kinds[m.kind], m.person_id && 'from ' + (people.get(m.person_id) ?? 'person')].filter(Boolean).join(', '), change: m.amount, source: 'money-in', sourceId: m.id })
   }
   for (const p of r.payables.listPayments()) {
     if (p.bank_account_id !== bankId) continue

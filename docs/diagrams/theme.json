@@ -1,0 +1,31 @@
+{
+  "name": "freelancer-tracker",
+  "font": "Albert Sans",
+  "description": "The app's lime, gunmetal, orange, violet and silver, from mobile/global.css",
+  "dark": false,
+  "radius": { "node": 16, "cluster": 24, "actor": 14 },
+  "strokeWidth": 1,
+  "lineWidth": 1.4,
+  "canvas": "#FFFFFF",
+  "page": "#F5F5F5",
+  "pageCard": "#FFFFFF",
+  "pageBorder": "#EAEAEA",
+  "text": "#243837",
+  "muted": "#526462",
+  "icon": "#243837",
+  "line": "#7E8C8A",
+  "edgeText": "#526462",
+  "lifeline": "#D8DEDD",
+  "cluster": { "fill": "#F5F5F5", "stroke": "#EAEAEA", "text": "#526462" },
+  "note": { "fill": "#FFF0E8", "stroke": "#FFC3A3", "text": "#243837" },
+  "classes": {
+    "lav": { "fill": "#EDE8FF", "stroke": "#C1B3FF", "text": "#243837" },
+    "mint": { "fill": "#E7FCD5", "stroke": "#92D352", "text": "#243837" },
+    "sky": { "fill": "#D8DEDD", "stroke": "#7E8C8A", "text": "#243837" },
+    "peach": { "fill": "#FFF0E8", "stroke": "#FE9B6A", "text": "#243837" },
+    "yellow": { "fill": "#FFDCC9", "stroke": "#FE9B6A", "text": "#243837" },
+    "grey": { "fill": "#FFFFFF", "stroke": "#D1D1D1", "text": "#243837" },
+    "decision": { "fill": "#FFF0E8", "stroke": "#D9632A", "text": "#5D2712", "dash": "4 3" },
+    "ext": { "fill": "#FFFFFF", "stroke": "#7E8C8A", "text": "#243837" }
+  }
+}

@@ -1,6 +1,6 @@
-# Freelancer Tracker: Build Spec
+# Toucan build specification
 
-An Android app that replaces the Freelance Finance Tracker spreadsheet. It tracks customers, projects, services, invoices and payments, and monthly expenses, in eight currencies with totals in one home currency. All data stays on the phone, and Online Sync can keep a copy in the person's own Supabase project. If the person connects the AI Assistant, the records each question needs are sent to the AI they chose.
+Toucan brings client work and finances together on iOS and Android, for one person or a small business in any trade. It replaces the original finance spreadsheet. It tracks customers, projects, quotations, services, invoices and payments, and monthly expenses, in eight currencies with totals in one home currency. All data stays on the phone, and Online Sync can keep a copy in the person's own Supabase project. If the person connects the AI Assistant, the records each question needs are sent to the AI they chose.
 
 The spreadsheet is the source of truth for behaviour. When this spec and the spreadsheet disagree, raise it; do not guess.
 
@@ -45,9 +45,9 @@ src/
 
 ### `settings` (key/value)
 
-Business profile printed on invoices: `name`, `professional_title`, `billing_address`, `billing_email`, `phone`, `tax_id_label` (default `PAN`), `tax_id`, `upi_id`, `website`. Plus `first_month_tracked` (YYYY-MM), `opening_savings_inr` (minor units, in the home currency), `home_currency` (default `INR`), `planning_rates_manual` (rate map, nullable).
+Business profile printed on quotations, invoices and receipts: `business_logo` (a PNG or JPEG of up to 512 KB, as a data URI), `name`, `professional_title`, `billing_address`, `billing_email`, `phone`, `tax_id_label` (default `PAN`), `tax_id`, `upi_id`, `website`. Plus `first_month_tracked` (YYYY-MM), `opening_savings_inr` (minor units, in the home currency), `home_currency` (default `INR`), `planning_rates_manual` (rate map, nullable), and `default_account_<CUR>` (the id of the usual account for expenses in that currency).
 
-The app-lock flag `app_lock_enabled`, `onboarding_done` and `appearance` (`system`, `light` or `dark`; never set means `system`) are also stored here.
+The app-lock flag `app_lock_enabled`, `onboarding_done` and `appearance` (`system`, `light` or `dark`; never set means `system`) are also stored here, and `modules_off`, the comma-separated modules switched off (never set means all are on, so a module added later starts on).
 
 ### `categories`
 
@@ -71,7 +71,9 @@ No new record takes an account below zero. This covers transfers, expenses, bill
 
 When a record leaves an account on the dashboard at exactly zero, a pop-up offers to hide it from the dashboard. Removing a transfer that would take the receiving account below zero says so before it is removed. Import rows are not blocked, because they can be in any order; accounts that end below zero are named instead.
 
-Each account has three switches, all on at first: **Use for Expenses** (offered for expenses and bills), **Receive Invoice Payments** (offered on invoices and client payments) and **Show on Dashboard** (a card on Home). Switching one off only hides the account from new choices; saved records keep theirs. Transfers always offer every account. The Transfers list opens from a row under the accounts on Payment Methods, shown once there are two accounts or a saved transfer; it is not on the More list. On a saved account the switches are on its details and save as they are tapped; the form shows them only for a new account.
+Each account has three switches, all on at first: **Expense Payments** (offered for expenses and bills), **Client Payments** (offered on invoices and client payments) and **Dashboard Card** (a card on Home). Switching one off only hides the account from new choices; saved records keep theirs. Transfers always offer every account. The Transfers list opens from a row under the accounts on Payment Methods, shown once there are two accounts or a saved transfer; it is not on the More list. On a saved account the switches are on its details and save as they are tapped; the form shows them only for a new account.
+
+Account Details also has **Default Expense Account**, one account per currency. A new expense starts on the default account of the default currency, and default accounts come first in Paid From.
 
 ### `projects`
 
@@ -85,6 +87,25 @@ Each account has three switches, all on at first: **Use for Expenses** (offered 
 | Quotation Sent, In Discussion | Pipeline |
 | Rejected | Excluded from every total |
 
+### `quotations`
+
+`id, code (QUO-0001), project_id, kind (original | additional), status (Draft | Sent | Approved | Declined), quote_date, valid_until NULL, currency, items (JSON), discount, tax_label NULL, tax_pct NULL, scope NULL, exclusions NULL, terms NULL, delivery_days NULL, timeline (JSON), stages (JSON), sent_on NULL, approved_on NULL, fee_before NULL, status_before NULL`.
+
+A quotation is a part of its project, like an invoice. It is the project's price sent to the customer as a PDF. It has no tab, no list of its own and no Quick Add entry, and it never creates a project.
+
+- **Optional**: a project can be added and started with no quotation at all.
+- **Flow**: add the project with its customer and price, send the quotation from Project Details, approve it there, then invoice the project. An invoice is never made from a quotation.
+- **Total**: items, less the discount, plus tax. The project fee is this total, so it includes the tax.
+- **Sent**: sharing the PDF marks a draft Sent, and its project moves to Quotation Sent and shows the price just offered. Expired is worked out from `valid_until` and never stored.
+- **Another price**: only a draft can be edited. Revise copies a sent quotation into a new one with its own number, and the earlier one becomes Declined. A project has one open quotation at a time, and every earlier offer stays on record.
+- **Not once invoiced**: a project that has an invoice, an approved quotation or the status Completed gets no more quotations, only additional work.
+- **Approved**: the project moves to In Progress at the quoted price, and the quotation is locked. From then on the project's price changes only through additional work. An approval can be undone until the project has an invoice, and an additional work until it is on one; that restores the earlier price and status.
+- **Declined**: with no newer offer, the project becomes Rejected.
+- **Stages** split the total by percent, and the last one takes the rounding. No stages means one full payment.
+- **Delivery date**: the approval date plus `delivery_days`. Timeline steps add up to `delivery_days`.
+
+**Additional work** (`kind` additional) is work agreed after a project has started. It is added straight to the project, or sent as a quotation first; both end in the same project total. Approval adds its price to the project and its days to the delivery date, and the project stays In Progress. A declined one stays on record and changes nothing. Work at no charge can be recorded too. Several additional works can be open at once, and revising one replaces only that one.
+
 ### `services`
 
 `id, code (SVC-0001), customer_id, description, currency, service_month (YYYY-MM), billing_period (Weekly | Monthly | One-off), hours_reserved REAL NULL, manual_billable_hours REAL NULL, hourly_rate NULL, excess_hourly_rate NULL, fixed_fee NULL, linked_project_id NULL, notes`.
@@ -97,7 +118,9 @@ Validation: a linked project must belong to the same customer.
 
 ### `invoices`
 
-`id, code (INV-0001), invoice_date, currency, billed_amount, pay_to_bank_id, invoice_pct REAL NULL (milestone share 0–1), bonus_received NULL, fx_rates (rate map) NULL, customer_id, project_id NULL, short_pay_approved_at NULL, short_pay_amount NULL (minor)`.
+`id, code (INV-0001), invoice_date, currency, billed_amount, pay_to_bank_id, invoice_pct REAL NULL (milestone share 0–1), bonus_received NULL, fx_rates (rate map) NULL, customer_id, project_id NULL, short_pay_approved_at NULL, short_pay_amount NULL (minor), quote_stages (JSON) NULL`.
+
+`quote_stages` lists the payment stages it bills, as `quotationId:stageId`. A stage can be on one invoice only, and deleting the invoice frees it. One invoice can bill several stages, such as Advance and an additional work.
 
 An invoice covers **at most one project**. A project can have many invoices, one per milestone or percentage of completion (`invoice_pct`).
 
@@ -133,6 +156,61 @@ Storing snapshots means past totals never move when rates change later.
 ### `expenses`
 
 `id, month (YYYY-MM UNIQUE), personal_inr, business_inr, notes`. One row per month, editable.
+
+### `people`
+
+`id, name`. Anyone the person pays for, or who pays for them. What is open with someone is never stored: it is worked out from expenses and money in, per currency, and two currencies are never added. A person with records can't be deleted.
+
+### Third-Party Expenses
+
+`expense_items` has `for_person_id` and `paid_by_person_id`, never both.
+
+- **Recoverable** (personal expenses only): the money leaves the account, but it is not the person's own spending. They owe it.
+- **Third-party payment**: it is the person's own spending, but no account changes, so `bank_account_id` is empty and the currency is chosen. They are owed it.
+
+### `money_in`
+
+`id, received_date, description, bank_account_id, currency, amount, kind, refund_of, person_id, expense_id`. Money that reaches an account without an invoice. Money from a client is always a payment on its invoice.
+
+| Kind | Effect |
+|---|---|
+| Refund | Lowers personal or business spending. Not income. `expense_id` links it to the expense it came from. |
+| Interest or Cashback, Other Income | Counts as income. |
+| Repayment | Lowers what they owe. Not income. Needs a person. |
+| Advance | Held for them, so it is owed to them until it is spent for them or returned. Not income. Needs a person. |
+
+### `expense_receipts`
+
+One optional receipt for an expense, a PDF or image up to 10 MB, kept the same way as a payment's receipt. It can change at any time, also after the expense is invoiced.
+
+### Expense Lifecycle
+
+The kind in the data is `freelance`, `project` or `personal`; the app shows Business, Project and Personal. Recoverable is a personal expense with a beneficiary.
+
+| Status | Meaning | Next Step |
+|---|---|---|
+| Paid | Nothing is open | None |
+| Unbilled | Billable to the customer, not on an invoice | Create Invoice |
+| Invoiced | On an invoice that is not fully paid | Record Payment |
+| Reimbursed | Its invoice is paid in full | None |
+| Recoverable | A person owes it | Record Repayment |
+| Payable | A person paid it | Record Settlement |
+| Settled | Nothing is left open with that person | None |
+| Refunded | All of it came back | None |
+
+- A status is never stored. It is worked out from the invoice, its payments, refunds and what is open with the person (`expenseStandings`).
+- **Refunds**: an expense can have several, never more than its amount in total, in its own currency. A Recoverable expense takes a Repayment instead. A refund lowers what can still be billed. It never changes an invoice already made, because `billed_amount` keeps what the expense was billed at.
+- **Markup** is a percentage added when expenses go on an invoice. It is part of `billed_amount` and never changes the cost of the expense.
+- An invoiced expense can't be edited or deleted; its receipt can change.
+
+### `account_checks`
+
+`id, bank_account_id, check_date, actual_balance, tracker_balance, expense_id`. One comparison of an account with the bank, or with cash that was counted.
+
+- The tracker shows more: spending is not recorded yet. The screen calls it Unrecorded Expenses and can add it as one personal expense on that date.
+- The tracker shows less: money in is missing. It is never turned into an expense or income by itself; the screen calls it Unrecorded Credits and offers Record Credit.
+- If the account holds money for someone, the screen says so first, because part of the difference may be spending for them.
+- An expense that later records leave no room for is refused, so an old check can't take the account below zero.
 
 ### `fx_rates`
 
@@ -178,12 +256,15 @@ Port these exactly from the spreadsheet formulas. Each one is a pure function wi
 
 **Dashboard (home currency)**
 - Income received = Σ amount_home of Received payments
+- Interest, cashback and other income are added to income, in their own currency
 - Pending income = Σ amount_home of Pending payments (shown, never counted as income)
-- Expenses = Σ business + personal. Left over = income − expenses
+- Expenses = Σ business + personal, less refunds. Expenses for someone else are left out. Left over = income − expenses
 - Coverage = income ÷ expenses (– when there are no expenses)
-- Verdict: no expenses → "No expenses yet"; left over ≥ 0 → "Within income"; otherwise "Overspending"
+- Verdict: no expenses → "No Expenses"; left over ≥ 0 → "Within income"; otherwise "Overspending"
 - Left to collect = Σ balance_home_est of Committed projects. Pipeline = Σ expected_home_est of Pipeline projects
 - Savings balance = opening savings + Σ monthly left-over
+
+**Net Spending** (Expenses, per currency, for one month or all time) = business + personal spending, less refunds. It leaves out expenses a customer will reimburse and expenses for someone else. The Dashboard counts cash instead, so a billable expense is there from the day it is paid until its invoice is paid, and the two figures can differ.
 
 **Month by month** (from `first_month_tracked` up to the current month): income (Received payments by `date_received`), business expenses, personal expenses, total, left over, added to savings `max(left, 0)`, taken from savings `max(−left, 0)`, running savings balance, status (–, On track, Overspent). A Received payment with no date counts in the headline totals but not in this table.
 
@@ -205,9 +286,10 @@ Port these exactly from the spreadsheet formulas. Each one is a pure function wi
 Shown once, when the app has no business name, bank account or customer. Existing or restored data skips it.
 
 1. A swipeable tour of what the app does: money, work, invoices and spending. Each feature has its own animal, and a link to restore a backup stays below.
-2. Business name, title, email, phone and website.
+2. Business logo, name, title, email, phone and website.
 3. Default currency, billing address, tax ID and UPI ID.
-4. Ready, with a button to add the first bank account.
+4. Modules, all on to begin with.
+5. Ready, with a button to add the first bank account.
 
 The form screens carry no illustration: an animal appears only where it helps explain something.
 
@@ -216,6 +298,8 @@ Every field is optional and "Skip setup" is on each step before the last. Detail
 ## Invoice Preview
 
 The Preview button on Invoice Details opens the invoice inside the app, drawn in the app's own style, with Share PDF below it. Share PDF is also in the ⋮ menu on Invoice Details, for sending without a look first. The preview and the PDF read the same content from `invoiceDocument` in `src/pdf/invoice.ts`, so they always say the same thing. With more than one payment, or while partly paid, both list each payment with its date and method (bank name or Cash).
+
+Quotation Preview works the same way, from `quotationDocument` in `src/pdf/quotation.ts`. The quotation form opens it on saving, and its button is Send Quotation until the quotation is sent, then Share PDF. Once approved, the same document is titled Confirmed Quotation and carries the approval and delivery dates.
 
 ## Payment Receipts
 
@@ -230,10 +314,9 @@ A payment can have one optional receipt: a PDF or image up to 10 MB. It can be a
 
 ## Hidden Amounts
 
-- Amounts are covered (`₹••••`) every time the app opens and every time it comes back from the background. The cover has one length, so it does not hint at the size, and it drops the minus sign.
-- The eye beside the title on Home, Work and Money shows or hides every amount at once. The eye means only this, never preview. Every other screen with amounts carries the same eye all the time, so amounts can be hidden again. Ask AI shows it only while they are hidden.
-- Security has a "Hide Amounts on Open" switch, on by default.
-- Forms and the invoice (preview, PDF and share) always show their amounts. A screen that only shows money takes `formatMoney` from `useMoney()` in `mobile/src/lib/privacy.ts`.
+- The eye on Dashboard, Payment Methods and account details controls amount visibility on those screens. Other screens display their amounts.
+- The Hidden Amounts setting is on by default. It covers amounts on the supported screens at startup and after returning from the background.
+- Android widgets keep amounts hidden when Hidden Amounts or App Lock is enabled.
 
 ## Online Sync
 
@@ -268,16 +351,16 @@ Ask AI (first row under More) answers questions about the person's own records i
 
 ## Invoice PDF
 
-Built only for **Download** and **Share** on an invoice. No other screen makes a PDF.
+Built only for **Download** and **Share** on an invoice or a quotation. No other screen makes a PDF. Both share one sheet, `src/pdf/page.ts`: title on the left, business logo on the right. Only a logo saved in the app is printed, never a web address.
 
 Layout, following the spreadsheet's Invoice Template:
 
-1. Title (Invoice / Payment receipt), invoice number.
+1. Title (Invoice / Payment receipt), invoice number, business logo.
 2. **From**: name, title, address, email | phone, tax ID label + value, website.
 3. **Bill to**: billing name, address, email | mobile, tax ID, website.
 4. Invoice date, billed in (currency).
-5. Line table: description (`Freelance services - <project>` and `<service description> (<Mon YYYY>)` joined by ` + `), Qty % (only for project invoices), Project fee (contract currency, project invoices only), Amount.
-6. Totals: bonus (if any), invoice total, amount received (if any), balance due, status.
+5. Line table: a line for each payment stage (`<project>: <stage> (<quotation number>)`), or a description (`<project>` and `<service description> (<Mon YYYY>)` joined by ` + `), Qty % (only for project invoices), Project fee (contract currency, project invoices only), Amount.
+6. Totals: bonus (if any), invoice total, the tax included in it when it was quoted with tax, amount received (if any), balance due, status.
 7. When Unpaid and the invoice is INR with a UPI ID on the pay-to bank: "UPI ID <id>".
 8. When Unpaid, the invoice is not in the home currency and its rates cover both: "Reference equivalent: <home amount>" and "Invoice-date rate: 1 <invoice currency> = <home symbol>x".
 9. Pay to / Paid to: holder, bank, account number, IFSC/SWIFT, IBAN.
@@ -285,27 +368,70 @@ Layout, following the spreadsheet's Invoice Template:
 
 File name: `INV-0001_<Customer>.pdf`. Use the app palette and fonts, printed on white.
 
+A quotation prints: From, Prepared For, Project, Scope, items with quantity and rate, totals, Delivery Timeline, Payment Schedule, Exclusions, Terms and the enquiries line. Parts left empty are not printed. File name: `QUO-0001_<Customer>.pdf`.
+
 ## Excel Import and Backup
 
-- **Import from Excel** (Settings): pick the `.xlsx` and parse it with SheetJS (`xlsx`, pure JS). Read cached values only, input columns only: Customers, Payment Methods, Projects, Services, Service Time Logs, Invoices, Payments, Transfers, Expenses by Date, Expenses (monthly totals), Settings (business profile, first month, default currency). Transfers and dated expenses have no code, so a row counts as already imported when its date, accounts and amount (and an expense's description) match one in the app. An invoice can have several payment rows; one that already had a payment in the app is left alone. A transfer between currencies gives both amounts, and the rate comes from them. Recompute every derived value with `src/domain`. Show a preview with counts per table and the rows that will be skipped and why, then import in one transaction. The screen shows one step at a time: the template and file buttons hide during review, which offers Choose Another File. A finished import has its own screen, never the review again: a kangaroo with its baby safe in the pouch, drawn only for this screen, how many records were added, any rows to check, a tile per sheet that opens its records, then Go to Home and Import Another File. Tapping a sheet in the review opens the records found in it, and marks the rows that already exist or have a problem. An account already in the app with no opening balance gets the one in the file; one the person typed is never replaced. The review and the result name each account filled in this way, and any that ends below zero. Imported Received payments become locked like any other.
+- **Import from Excel** (Settings): pick the `.xlsx` and parse it with SheetJS (`xlsx`, pure JS). Read cached values only, input columns only: Customers, Payment Methods, Projects, Services, Service Time Logs, Invoices, Payments, Transfers, Expenses by Date, Other Credits, Expenses (monthly totals), Settings (business profile, first month, default currency, usual accounts). Expenses by Date can name a Beneficiary or a Third-party payer, and Other Credits a Payer; a name that is new is added to People. Files made with the earlier sheet and column names still import (`aliases` in `template.ts`). Transfers, dated expenses and money in have no code, so a row counts as already imported when its date, accounts and amount (and the description of an expense or money in) match one in the app. An invoice can have several payment rows; one that already had a payment in the app is left alone. A transfer between currencies gives both amounts, and the rate comes from them. Recompute every derived value with `src/domain`. Show a preview with counts per table and the rows that will be skipped and why, then import in one transaction. The screen shows one step at a time: the template and file buttons hide during review, which offers Choose Another File. A finished import has its own screen, never the review again: a kangaroo with its baby safe in the pouch, drawn only for this screen, how many records were added, any rows to check, a tile per sheet that opens its records, then Go to Home and Import Another File. Tapping a sheet in the review opens the records found in it, and marks the rows that already exist or have a problem. An account already in the app with no opening balance gets the one in the file; one the person typed is never replaced. The review and the result name each account filled in this way, and any that ends below zero. Imported Received payments become locked like any other.
 - **Backup**: "Export backup" writes all tables to one JSON file and opens the share sheet. "Restore backup" replaces all data after a biometric check and a typed confirmation. Android Auto Backup is off, so the unencrypted database is not copied to a Google account. The exchange rate API key is left out of backups.
 - **Reset All Data** (Settings, last row): deletes every record, setting and key on this phone, then opens first-time setup. It offers a backup first, and asks for a confirmation and the device's own unlock. It turns Online Sync off before deleting, so the online copy is not changed and comes back only if the person connects again. A new table must be added to `BACKUP_TABLES`, or a reset would miss it.
 - **No personal data in the repo.** No seed file with real customers, banks or tax IDs. Test fixtures use made-up names.
 
 ## Information Architecture
 
-Floating dark pill tab bar, 4 tabs, plus one lime **+** button. The area behind it fades from clear at the top to blurred at the bottom, so content scrolling underneath shows through. It is one blur with an eased gradient mask, so no edge or line is visible where it starts. Android 11 and older show the fade without the blur.
+Floating dark pill tab bar, 4 tabs, plus one lime **+** button. Behind it is `TabBarFade`, a blur that grows: clear 32 above the bar, then 3, 10, 28 and 67, each step easing into the next, under a tint of the background colour that grows from 0 to 17%. No band, edge or sharp text shows behind the bar. Android 11 and older cannot blur, so they show the background colour. The top of a tab (status bar, title, tabs and filters) is the solid background colour, with no blur. Pills there (tabs, quick filters, icon buttons) are solid `surface`, never the page's grey.
 
 | Tab | Contents |
 |---|---|
 | Home | Balance hero card, quick actions, this month vs last, attention list, savings streak |
-| Work | Projects (filter chips by counts-as and status), Services, time logs |
-| Money | Invoices (chips: Unpaid, Partially paid, Paid), Payments history, Expenses (chips: Freelance, Project, Personal; old monthly totals in their own list below) |
-| More | Ask AI, Customers, Payment Methods (Transfers inside), Vendor Bills, Reports, Settings |
+| Work | Projects, Services, time logs; quick filters on screen, search behind an icon |
+| Money | Invoices (To Collect, then the invoices), Payments history with Other Credits below it, Expenses (open amounts, then one month: Net Spending and its own list); quick filters on screen and search behind an icon on all three |
+| More | Ask AI, Customers, People, Payment Methods (Transfers inside), Vendor Bills, Reports, Settings |
 
-**Settings** is a list of rows only: Business Details, Tracking Preferences, Lists (Project Categories, Expense Categories), Exchange Rates, Appearance, Security, Online Sync, AI Assistant, Import Spreadsheet, Backup and Restore, Reset All Data. Each row shows its current value and opens its own screen, where the fields and the Save button are. Never put a field directly on the Settings page. Rows in a sub-list like this have no icons; only the main More list does. A screen that asks for a key shows the site's address as a link to tap (`SiteLink`), beside short steps for getting the key.
+**Settings** is a list of rows only: Business Details, Tracking Preferences, Modules, Lists (Project Categories, Expense Categories), Exchange Rates, Appearance, Security, Online Sync, AI Assistant, Import Spreadsheet, Backup and Restore, Reset All Data. Each row shows its current value and opens its own screen, where the fields and the Save button are. Never put a field directly on the Settings page. Rows in a sub-list like this have no icons; only the main More list does. A screen that asks for a key shows the site's address as a link to tap (`SiteLink`), beside short steps for getting the key.
 
-The **+** button opens a sheet with: Record payment, New invoice, Log hours, Add expense, New project. Record payment always starts from an invoice, matching the spreadsheet flow.
+The **+** button opens **Quick Add**: one grid of icons with one word each, and no title, headings or cards. The colour of a row says its kind.
+
+| Row | Entries |
+|---|---|
+| Lime | Invoice, Payment, Transfer |
+| Orange | Expense, Bill, Repayment |
+| Violet | Project, Service, Hours |
+
+Payment always starts from an invoice, matching the spreadsheet flow. A refund starts from its expense, and other credits such as interest start from the account.
+
+### Modules
+
+Settings, Modules (and a setup step) switches off what a business does not need. Customers, Projects, Invoices, Payments and Payment Methods are always on.
+
+| Module | Hidden When Off |
+|---|---|
+| Quotations | Send Quotation on Project Details, and sending additional work as a quotation |
+| Services | Services on Work, Service and Hours in Quick Add, Service Hours on Home |
+| Expenses | Expenses on Money, its Quick Add entry, Spending Breakdown on Home, Expense Categories |
+| Vendor Bills | Its rows in More and Money, Bill in Quick Add, bills under Needs Attention |
+| People | Its row in More, Repayment in Quick Add |
+
+Off only hides. Records are kept and still count in every total, and a project still shows the quotations and expenses it already has. Additional work can always be added to a project.
+
+### Expenses
+
+The screen starts from what needs action, not from a form.
+
+1. **Open amounts**: Unbilled (Invoice), Invoiced (Collect), Recoverable (Settle) and Payable (Pay), as small tiles in one line. They cover all months. Each opens the next step already filled in. A tile at zero is hidden, and more than three scroll sideways.
+2. **The month**: a card that scrolls with its list, directly above it. The month and the currency sit on the card's first line and apply to both; Net Spending has a line of its own, so its title is never cut, then Business and Personal as one bar. The type quick filters narrow the card and the list together, and the card then shows that type's total. The list also has what else counts in Net Spending: bill payments, refunds and old monthly totals. A status shows under an amount only when something is open or has come back.
+3. **Search**, the same icon as on every list (Search and Filters). It replaces the first two with the search box and the matching expenses of every month.
+
+A total and its list always cover the same records, and nothing sits between them.
+
+**New Expense** starts with the amount, then the type, and shows only the lines that type needs. The account, date and project are filled in where the app knows them, and a past expense with the same name fills in the rest. Status, Receivable and Net Spending show the effect before saving. **Expense Details** shows the steps so far, the next one, and the records behind them. **Unbilled Expenses** chooses everything for one project, so one tap creates the invoice; it can also add to an invoice with no payment.
+
+### Invoice and Payment
+
+Both use the layout of New Expense: a large amount, lines in one card, then the result before saving.
+
+- **New Invoice**: the fee is filled in with what is left to invoice on the project, plus the ticked services. The pills under it choose the uninvoiced fee, 25%, 50% or 75% of the quote; a percentage is also saved as the milestone. A typed fee stays as typed. Billable expenses are ticked and added on top. The currency and account follow the customer's last invoice, then the default account. Milestone, bonus and second currency are under Additional Details. Payment Stages lists the agreed stages and additional work still to be invoiced, only when there are some; the next one is ticked.
+- **New Payment**: starts at the balance with the invoice's account. Received or Pending is a switch. Invoice Status and Balance Due show the effect of a part payment before saving.
 
 **Attention list** (replaces the spreadsheet's "rows to review"): Pending payments, Unpaid invoices older than 30 days, projects missing hours or rate, services whose amount cannot be computed.
 
@@ -351,13 +477,17 @@ Portrait only. Landscape is locked off for every screen, the lock screen and the
 
 ### Shape and Spacing
 
-- Spacing uses Fibonacci steps, whose ratio approaches φ: 5, 8, 13, 21, 34, 55. Screen gutter 21, card padding 21, 8 between items inside a group, 21 between blocks on a screen.
+- Spacing follows the 8-point grid, with 4 as the half step: 4, 8, 12, 16, 24, 32, 40. 16 is the default: screen edges, the gap between blocks, card padding and list rows, so all text in cards and lists starts on one line. 4 to 12 is only for things that belong together inside a card. 24 separates sections: `Section` puts 24 above a title and 12 between it and its content, so a section gap is always larger than an item gap. `mobile/src/lib/spacing.test.ts` fails on any other value.
+- An outline counts as part of the space: a box with an outline of 1 has 15 of padding, so its text starts at 16. The library's own values that were off the grid are corrected once, in `mobile/global.css`.
+- **Text sizes** come from `mobile/src/components/Text.tsx`, never from react-native, so every line height is a step of 4: 12/16, 14/20, 16/24, 18/28, 20/28, 24/32, 30/36 and the large title 34/44. Text without a size is 14/20.
+- **Edges:** what is seen ends on the edge line, not the empty part of an icon's drawing. The back arrow starts at 16 and the last header icon ends at 16 (`ScreenHeader`). Arrows and calendars at the end of a line end where the amounts end (`RowIcon`).
+- **List amounts** use `RowAmount`: the amount stands on the name's line (24) and the status on the detail's line (20). A status badge is 20 high, with 2 above and below its text. This is the only space that is not a step of 4.
 - Card radius 32 (squircle, see Continuous corners), input radius 16, button and chip radius 999 (pill).
 - **Nested corners:** an element inside a rounded parent uses radius = parent radius − inset, with the same inset on every side, so both curves share one centre. Example: the MoneyField currency pill sits 5 dp inside a 16 dp field, so its radius is 11.
 - **Pill edges:** a pill's radius is always its real height ÷ 2, never 999. The rounded end visually eats 2r²(1 − π/4) ÷ h of space, so text beside it gets that back on top of its padding (about 0.21 × the radius for a full pill; `pillEdge` in `tokens.ts`). An icon or badge in a rounded end sits concentric: the same gap on top, bottom and end.
 - **Continuous corners:** cards, lists and alerts are squircles, the smooth shape of Mac icons, on Android too. Android has no such setting, so the shape is drawn behind the content (`figma-squircle`, MIT, with `react-native-svg`). Always take `Card`, `ListGroup` and `Alert` from `mobile/src/components/surfaces.tsx`, never from HeroUI. A card under 96 points tall uses a third of its height as its radius, so it never turns into a pill. Colour that reaches a card's edge goes through the shape: `art` for a pattern, `Squircle top` for a header.
 - **List rows** use the same inset on all four sides, so the first row's icon tile is concentric with the group's corner. Dividers and footers start where the text starts.
-- Fields are 56 dp tall. Chips are 44 dp; buttons and icon buttons are 48 dp.
+- A field is 48 dp tall, typed, picked or a date, and its name stands 8 above it. A line in `Rows` is 56 dp. Chips are 44 dp, buttons 48 dp, and the tab bar and + button 56 dp.
 - Touch targets at least 44 × 44 dp.
 - Title Case for every name: screen titles, menu items, headings, buttons, field labels, options and statuses. Sentence case only for real sentences: descriptions, hints, errors and messages.
 - Edit and Share for a whole record are small icons in the top right corner of its screen (`HeaderActions`), never full-width buttons. Invoices are the exception: Preview is the lime button on Invoice Details, and Share PDF is the lime button on the preview.
@@ -367,7 +497,7 @@ Portrait only. Landscape is locked off for every screen, the lock screen and the
 
 ### Components
 
-Use HeroUI Native components. Shared compositions in `mobile/src/components`: `MoneyField`, `DateField`, `Dropdown`, `ContactFields`, `ReceiptField`, `EmptyState` and the Home insight cards.
+Use HeroUI Native components. Shared compositions in `mobile/src/components`: `MoneyField`, `DateField`, `Dropdown`, `ContactFields`, `ReceiptField`, `Text`, `Section`, `SummaryCard`, `Rows`, `RowAmount`, `RowIcon`, `AmountInput`, `EmptyState` and the Home insight cards.
 
 Buttons follow one rule on every screen:
 
@@ -376,14 +506,26 @@ Buttons follow one rule on every screen:
 - **Outline or ghost**: everything secondary.
 - **Soft red**: delete, remove and reverse. Solid red is only for restoring a backup and resetting the app, which replace or delete everything.
 
-### Where Actions Go
+### Fewer Forms
+
+- A screen starts from what needs action, and each open amount has a button that opens its next step already filled in.
+- Fill in everything the app knows: account, project, amount, date and past choices. The person confirms.
+- Show a field only when the record needs it. A money form starts with its amount, large (`AmountInput`), and the rest are lines in one card with the name on the left and the value on the right (`Rows`), and the result below it (`Outcome`). Expense, invoice, payment and credit share this layout. The setup forms under More keep labelled boxes.
+
+### Titles
+
+Every title, field label, button, status and document heading is one or two words that name the thing: a noun or a short accounting term. Never a sentence or a question, and never words such as who, what, where, you or me. Examples: Receivables, Payables, Reconciliation, Beneficiary.
+
+### Action Placement
 
 - **Light and dark**: the app follows the phone unless Settings, Appearance says otherwise. Dark is built from the gunmetal scale (screen 900, card 700, raised part 600), never plain black or grey. Use the role tokens in `global.css` (`tint-*`, `on-*`, `gain`, `spend`, `mark-*`) for anything that must change between the two; use a numbered shade only where both look the same, such as the gunmetal and violet account cards, the tab bar and full lime. Gunmetal buttons and selected parts turn silver in dark. The animals keep their shapes, with gunmetal drawn two shades lighter (`onDarkArt`). Invoice PDFs are always light.
 - **Home widgets** have no buttons and no arrows. Tapping anywhere on a widget opens its screen (`CardButton`), one screen per widget; a widget with nowhere to go is a plain card. Account cards follow the same rule: transfers start from Account Details or the Transfers screen, never from Home.
-- **Records** show their main action as a button. Edit and Share are header icons, and rare or destructive actions such as Delete and Reverse Receipt sit behind the ⋮ button (`MoreMenu`).
-- **List screens** (Customers, Payment Methods, Vendor Bills, Transfers, Project and Expense Categories, Services, Invoices) add a record with the round + button in the bottom right corner, exactly where the tabs have theirs, so it is always in reach of the thumb. Never put an Add button at the top. Use `ListScreen` with `add`. An empty list shows no +, because its empty card already has the button.
+- **Records** show their main action as a button. Edit and Share are header icons, and rare or destructive actions such as Delete and Reverse Receipt sit behind the ⋮ button (`MoreMenu`). Expense Details has a red delete icon beside Edit instead, because those are its only two.
+- **People**: what is open with someone shows only in People, not on Home. Record Repayment and Record Settlement open the right form already filled in.
+- **Checking an account** starts from Account Details: Reconciliation, or Cash Count for cash.
+- **List screens** (Customers, People, Payment Methods, Vendor Bills, Transfers, Project and Expense Categories, Services, Invoices) add a record with the round + button in the bottom right corner, exactly where the tabs have theirs, so it is always in reach of the thumb. Never put an Add button at the top. Use `ListScreen` with `add`. An empty list shows no +, because its empty card already has the button.
 - **Invoice Details** names its project in a row under the amount; tapping the row opens the project. An invoice for services only has no such row.
-- **Lists inside a record** carry their own small create button beside their heading, such as Create Invoice beside Invoices.
+- **Lists inside a record** carry a small round + at the end of their heading (`Section` with `add`), such as Create Invoice at Invoices. Never a text button there: it outweighs the title.
 
 ### Starting Height
 
@@ -412,20 +554,51 @@ A list whose order is the user's own, such as Project Categories, has no move bu
 
 A panel slides up and stops at the edge with a plain ease-out. Never a spring: it runs past the edge and shows a gap underneath. Use the app's `Dialog`, not React Native's `Modal`, whose window opens short of the bottom bar for a moment on Android.
 
-### Money on Project Cards
+### Project Actions
 
-A project card says what has been paid in one line, never as two amounts at two ends: "₹2,00,000 of 3,00,000 received". The currency sign and "received" appear once. With nothing received it reads "₹3,00,000 quoted", and when paid, "₹3,00,000 received in full" (`receivedSoFar`).
+Project Details shows the next step under its first card, and only that step:
+
+| Project | Main Button | Second Button |
+|---|---|---|
+| Not started, no open quotation | Send Quotation | Start Project |
+| Quotation saved as a draft | Send Quotation | Start Project |
+| Quotation sent | Approve | Revise |
+| Quotations module off | Start Project | |
+| Started | | |
+
+A project started without a quotation keeps Send Quotation in its ⋮ menu until it has an invoice. A new project opens on Project Details after saving, and starts as In Discussion while the Quotations module is on.
+
+### Projects, Services and Summary Cards
+
+Projects and services on Work are rows in white lists, one list per status: In Progress, Quotation Sent, In Discussion, Completed, Rejected; and Unbilled, Billed. The heading says the status, so no row or colour repeats it, and with one quick filter chosen the heading goes too. Each row has the name and customer on the left, the money on the right, and 16 on all four sides.
+
+The money is one statement in one place, never two amounts at two ends: "₹2,00,000" with "of 3,00,000 received" under it. The currency sign and "received" appear once. With nothing received it reads "₹3,00,000 quoted", and when paid, "₹3,00,000 received in full" (`receivedSoFar`).
+
+The first card of a project, service, invoice or bill is `SummaryCard`: what it is on the left, its status and amounts on the right. A status is said once, by a badge or a heading, never by the card's colour as well.
 
 ### Search and Filters
 
-A list with a search box has one filter icon beside it (`SearchFilter`), never a dropdown per filter. The icon opens a panel from the bottom with every extra filter as pills: options in one group widen the list, groups narrow it. When filters are on, the icon turns gunmetal and shows how many. Status stays outside as quick filters under the search, and their counts follow the panel. Groups with only one option in use are hidden.
+Every list in a tab has the same search (`ListSearch`): Invoices, Payments, Expenses, Projects and Services. A new list in a tab uses it too, never a search box of its own.
+
+- **Closed**, which is how a tab opens: the quick filters with their counts, the totals and the records, and one search icon beside the eye. The quick filters are always there. The icon and the quick filters are hidden only while a list has no records.
+- **Open**: the search box and the filter icon, then only the records found. The quick filters leave the screen and become the first group in the filter panel. There are no totals, because a search looks for records.
+- Each list exists once, in its tab. A card or button elsewhere opens it there with `openList`, starting with every record on it; there are no separate list pages for them.
+- The words typed carry over between the lists of a tab. Filters belong to the list they were set on.
+- The icon, now a cross on the same circle, or the back gesture closes it. The words and the panel filters are cleared; the quick filter stays, because it is on screen again.
+
+The search box has one filter icon beside it (`SearchFilter`), never a dropdown per filter. The icon opens a panel from the bottom with every extra filter as pills: options in one group widen the list, groups narrow it. When filters are on, the icon turns gunmetal and shows how many. Groups with only one option in use are hidden.
 
 | List | In the Panel |
 | --- | --- |
-| Projects | Customer, Payment, Invoicing, Category, Currency |
-| Services | Customer, Payment, Billing Period, Currency |
-| Invoices | Customer, Invoice Date, Billed For, Currency |
-| Payments | Customer, Payment Method, Date Received, Currency |
+| Projects | Status, Customer, Payment, Invoicing, Category, Currency |
+| Services | Status, Customer, Payment, Billing Period, Currency |
+| Invoices | Status, Customer, Invoice Date, Billed For, Currency |
+| Payments | Status, Customer, Payment Method, Date Received, Currency |
+| Expenses | Type, Category, Payment Source, Project, Date, Currency |
+
+### Fixed Tops
+
+The title, tabs, quick filters and search box stay in place on every page: tabs use `TabPage`, other lists use `ListScreen` with `top`. Totals (To Collect, Net Spending) scroll with the list they count, as the first thing in it. The list starts 16 below the filters, the same gap as between its cards.
 
 ### Colour by Meaning
 
@@ -437,7 +610,7 @@ A list with a search box has one filter icon beside it (`SearchFilter`), never a
 
 ### Account Cards
 
-Home shows one card per account. One swipe moves one card, with a 12 gap and the next card showing at the edge. The swipe is a spring on the UI thread (`AccountCards`), because a snapping scroll view drops quick flicks when a frame is slow. Behind them is a geometric pattern, never an animal: tiles of quarter circles, leaves, rings and arcs on a square grid, climbing the bottom right corner in steps, one and two tones darker than the card. Banks take turns with four patterns and cash has its own (`mobile/src/lib/patterns.ts`).
+Home shows one card per account. One swipe moves one card, with a 16 gap and the next card showing at the edge. The swipe is a spring on the UI thread (`AccountCards`), because a snapping scroll view drops quick flicks when a frame is slow. Behind them is a geometric pattern, never an animal: tiles of quarter circles, leaves, rings and arcs on a square grid, climbing the bottom right corner in steps, one and two tones darker than the card. Banks take turns with four patterns and cash has its own (`mobile/src/lib/patterns.ts`).
 
 ### Restraint Rules
 
@@ -464,12 +637,12 @@ Each of these is used only where it carries meaning:
 
 ## Android Release
 
-`scripts/build-android.sh` generates the Android project, builds the signed APK and saves it as `release/Freelancer_Tracker_v<version>.apk`. It needs Java 17 and the Android SDK.
+`scripts/build-android.sh` generates the Android project, builds the signed APK and saves it as `release/Toucan_v<version>_build<number>.apk`. It needs Java 17 and the Android SDK.
 
 - `mobile/android` is generated and ignored by git. Change `mobile/app.json` instead.
 - The signing key and passwords are read from `~/.android/freelancer-tracker/signing.properties`, outside the repo. Every update must use the same key, or phones refuse to install it over the old version.
 - The APK is for 64-bit ARM phones only.
-- Raise `version` and `android.versionCode` in `mobile/app.json` for each release.
+- `version` in `mobile/app.json` stays 1.0.0 until version 1 is released. The build script raises `android.versionCode`, the build number, on every build. Never lower it, or phones refuse the update.
 
 ## Workflow
 
@@ -479,7 +652,7 @@ Each of these is used only where it carries meaning:
 
 ## Phases
 
-| Phase | Owner | Scope | Done When |
+| Phase | Owner | Scope | Acceptance |
 |---|---|---|---|
 | 1. Engine | Codex | `src/domain`: types, money, FX, every calculation above, validation messages. | Tests reproduce the spreadsheet's derived values for its sample rows. |
 | 2. Data | Gemini | Migrations, repositories, payment immutability and void, FX fetch + cache. | Repository tests pass. Updating a Received payment is rejected. |

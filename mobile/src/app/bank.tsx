@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Button, Label, Tabs, TextField } from 'heroui-native';
 import { Alert, Card } from '../components/surfaces';
-import { Text } from 'react-native';
+import { Text } from '../components/Text';
 import { CURRENCY_INFO, CURRENCIES, type Currency } from '../../../src/domain';
 import { getHomeCurrency, getLegacyOpeningBalance } from '../../../src/data/repositories/settings';
 import type { AccountKind } from '../../../src/data/types';
@@ -40,7 +40,7 @@ export default function AccountFormScreen() {
       router.back();
     });
   }
-  return <FormScroll className="flex-1 bg-background" contentContainerClassName="px-5 pt-4 gap-4 pb-8">
+  return <FormScroll className="flex-1 bg-background" contentContainerClassName="px-4 pt-4 gap-4 pb-8">
     <Stack.Screen options={{ title: account ? cash ? 'Edit Cash' : 'Edit Bank Account' : 'New Account' }} />
     {!account && <Tabs value={kind} onValueChange={value => setKind(value as AccountKind)}><Tabs.List className="self-stretch rounded-full overflow-hidden"><Tabs.Indicator className="rounded-full"/>
       {([['bank', 'Bank Account'], ['cash', 'Cash']] as const).map(([value, label]) => <Tabs.Trigger key={value} value={value} className="flex-1 h-11"><Tabs.Label>{label}</Tabs.Label></Tabs.Trigger>)}

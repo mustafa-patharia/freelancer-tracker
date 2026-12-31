@@ -53,7 +53,7 @@ export function nowIsoUtc(): string {
   return new Date().toISOString()
 }
 
-export type CodeTable = 'customers' | 'bank_accounts' | 'services' | 'invoices' | 'payments'
+export type CodeTable = 'customers' | 'bank_accounts' | 'services' | 'invoices' | 'payments' | 'quotations'
 
 export function nextCode(
   executor: DbExecutor,

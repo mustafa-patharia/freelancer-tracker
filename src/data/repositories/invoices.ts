@@ -1,9 +1,10 @@
-import { calculateService, shortPayPrompt, validateInvoiceCurrency, validateInvoiceLinks } from '../../domain/index'
+import { billingStages, calculateService, invoiceStages, shortPayPrompt, validateInvoiceCurrency, validateInvoiceLinks } from '../../domain/index'
 import type { DbClient, DbExecutor } from '../db'
 import { nextCode, nowIsoUtc, uuidV7 } from '../ids'
 import type { BankAccountRow, CreateInvoiceInput, InvoiceRow, PaymentRow, ProjectRow, ServiceRow, ServiceTimeLogRow } from '../types'
 import { attachReimbursements, selectReimbursements } from './expenseItems'
 import { queryAll, queryOne, requireFound } from './base'
+import { createQuotationsRepository } from './quotations'
 
 type InvoiceDbRow = Omit<InvoiceRow, 'service_ids'>
 
@@ -107,6 +108,22 @@ function snapshotServiceFee(executor: DbExecutor, serviceIds: string[], projectI
   return subtotal
 }
 
+/** Checks the payment stages an invoice bills and returns what they come to. Each stage goes on one invoice. */
+function quotedStages(db: DbClient, tx: DbExecutor, keys: readonly string[], invoiceId: string, projectId: string | null, currency: string) {
+  if (!keys.length) return 0
+  if (!projectId) throw new Error('Payment stages need their project.')
+  const stages = billingStages(createQuotationsRepository({ ...db, execute: tx.execute, executeAsync: tx.executeAsync }).listByProject(projectId), listInvoicesWithExecutor(tx).filter(invoice => invoice.id !== invoiceId))
+  let total = 0
+  for (const key of new Set(keys)) {
+    const stage = stages.find(item => item.key === key)
+    if (!stage || stage.quotation.currency !== currency) throw new Error('A payment stage is not part of an approved quotation of this project.')
+    if (stage.invoice_id) throw new Error(`${stage.label} is already on an invoice.`)
+    total += stage.amount
+  }
+  return total
+}
+const stagesText = (keys: readonly string[]) => keys.length ? JSON.stringify([...new Set(keys)]) : null
+
 function validateMilestone(pct: number | null | undefined) {
   if (pct != null && (!Number.isFinite(pct) || pct < 0 || pct > 1)) throw new Error('Enter a milestone between 0 and 100%.')
 }
@@ -141,16 +158,18 @@ export function createInvoicesRepository(db: DbClient) {
       })
 
       if (!Number.isSafeInteger(input.billed_amount) || input.billed_amount <= 0) throw new Error('Enter a positive integer invoice amount.')
-      const reimbursement = selectReimbursements(tx, input.expense_ids ?? [], id, input.project_id ?? null, input.currency)
+      const reimbursement = selectReimbursements(tx, input.expense_ids ?? [], id, input.project_id ?? null, input.currency, input.expense_markup)
       if (input.billed_amount < reimbursement.total) throw new Error('Invoice amount must cover selected reimbursable expenses.')
       validateMilestone(input.invoice_pct)
       const serviceFee = snapshotServiceFee(tx, serviceIds, input.project_id ?? null, input.billed_amount, reimbursement.total)
+      const stages = input.quote_stages ?? [], quoted = quotedStages(db, tx, stages, id, input.project_id ?? null, input.currency)
+      if (quoted + (serviceFee ?? 0) + reimbursement.total > input.billed_amount) throw new Error('The invoice must cover the selected payment stages.')
       tx.execute(
         `INSERT INTO invoices (
           id, code, invoice_date, currency, billed_amount, pay_to_bank_id,
           invoice_pct, bonus_received, alt_currency, alt_amount, customer_id, project_id,
-          reimbursement_amount, billed_service_amount, created_at, updated_at, deleted_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+          reimbursement_amount, billed_service_amount, quote_stages, created_at, updated_at, deleted_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
         [
           id,
           code,
@@ -166,6 +185,7 @@ export function createInvoicesRepository(db: DbClient) {
           input.project_id ?? null,
           reimbursement.total,
           serviceFee,
+          stagesText(stages),
           now,
           now,
         ],
@@ -216,7 +236,7 @@ export function createInvoicesRepository(db: DbClient) {
       })
 
       const expenseIds = patch.expense_ids ?? queryAll<{id: string}>(tx, 'SELECT id FROM expense_items WHERE invoice_id=? AND deleted_at IS NULL', [id]).map(row => row.id)
-      const reimbursement = selectReimbursements(tx, expenseIds, id, projectId, currency)
+      const reimbursement = selectReimbursements(tx, expenseIds, id, projectId, currency, patch.expense_markup)
       if (!Number.isSafeInteger(patch.billed_amount ?? existing.billed_amount) || (patch.billed_amount ?? existing.billed_amount) <= 0) throw new Error('Enter a positive integer invoice amount.')
       if ((patch.billed_amount ?? existing.billed_amount) < reimbursement.total) throw new Error('Invoice amount must cover selected reimbursable expenses.')
       validateMilestone(patch.invoice_pct !== undefined ? patch.invoice_pct : existing.invoice_pct)
@@ -227,6 +247,8 @@ export function createInvoicesRepository(db: DbClient) {
         ? snapshotServiceFee(tx, serviceIds, projectId, billed, reimbursement.total)
         : projectId == null && serviceIds.length ? billed - reimbursement.total : existing.billed_service_amount
       if ((serviceFee ?? 0) + reimbursement.total > billed) throw new Error('Invoice fee must cover the selected services and reimbursable expenses.')
+      const stages = patch.quote_stages ?? (projectId === existing.project_id ? invoiceStages(existing) : [])
+      if (quotedStages(db, tx, stages, id, projectId, currency) + (serviceFee ?? 0) + reimbursement.total > billed) throw new Error('The invoice must cover the selected payment stages.')
       tx.execute(
         `UPDATE invoices SET
           invoice_date = ?,
@@ -241,6 +263,7 @@ export function createInvoicesRepository(db: DbClient) {
           project_id = ?,
           reimbursement_amount = ?,
           billed_service_amount = ?,
+          quote_stages = ?,
           updated_at = ?
         WHERE id = ? AND deleted_at IS NULL`,
         [
@@ -256,6 +279,7 @@ export function createInvoicesRepository(db: DbClient) {
           projectId,
           reimbursement.total,
           serviceFee,
+          stagesText(stages),
           now,
           id,
         ],

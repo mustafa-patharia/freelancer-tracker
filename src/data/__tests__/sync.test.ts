@@ -256,18 +256,38 @@ test('a failed or newer online copy changes nothing on the phone', async () => {
 
 test('restoring a backup turns sync off, and older backups still restore', async () => {
   const remote = online(), a = await phone()
-  const { bank } = await seed(a), software = a.r.expenseCategories.list()[0]!
+  const { bank, customer } = await seed(a), software = a.r.expenseCategories.list()[0]!
+  const logo = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aTioAAAAASUVORK5CYII='
+  a.r.customers.update(customer.id, { logo_uri: logo })
   a.r.expenseItems.create({ expense_date: '2026-12-06', description: 'Editor', bank_account_id: bank.id, amount: 500, kind: 'freelance', project_id: null, cost_treatment: null, project_amount: null, category_id: software.id })
   await firstSync(a.db, remote, 'send')
+  const receivingPhone = await phone()
+  try {
+    await firstSync(receivingPhone.db, remote, 'receive')
+    expect(receivingPhone.r.customers.getById(customer.id)?.logo_uri).toBe(logo)
+  } finally {
+    receivingPhone.db.close()
+  }
   const backup = await makeBackup(a.db)
   expect(Object.keys(backup.tables)).not.toContain('sync_queue')
-  const { expense_categories: _none, ...tables } = backup.tables
-  const older = { ...tables, expense_items: tables.expense_items!.map(({ category_id: _label, ...row }) => row) }
+  const { quotations: _quotations, ...before18 } = backup.tables, invoices = before18.invoices!.map(({ quote_stages: _stages, ...row }) => row)
+  await restoreBackup(a.db, { ...backup, version: 17, tables: { ...before18, invoices } })
+  expect(a.r.customers.getById(customer.id)?.logo_uri).toBe(logo)
+  const v16: typeof backup.tables = { ...before18, invoices, customers: backup.tables.customers!.map(({ logo_uri: _logo, ...row }) => row) }
+  await restoreBackup(a.db, { ...backup, version: 16, tables: v16 })
+  expect(a.r.customers.getById(customer.id)?.logo_uri).toBeNull()
+  const { expense_categories: _none, ...tables } = v16
+  const older = { ...tables, expense_items: tables.expense_items!.map(({ category_id: _label, for_person_id: _for, paid_by_person_id: _by, billed_amount: _billed, ...row }) => row) }
+  // Version 14 has categories, but no people, money in or account checks.
+  const { people: _people, money_in: _in, account_checks: _checks, ...before15 } = v16
+  await restoreBackup(a.db, { ...backup, version: 14, tables: { ...before15, expense_items: before15.expense_items!.map(({ for_person_id: _for, paid_by_person_id: _by, billed_amount: _billed, ...row }) => row) } })
+  expect(a.r.expenseItems.list()[0]).toMatchObject({ category_id: software.id, for_person_id: null, paid_by_person_id: null })
   for (const version of [11, 12, 13]) await restoreBackup(a.db, { ...backup, version, tables: older })
   expect(a.r.expenseItems.list()[0]).toMatchObject({ description: 'Editor', category_id: null })
   expect(a.r.expenseCategories.list()).toHaveLength(7)
   await restoreBackup(a.db, backup)
   expect(a.r.expenseItems.list()[0]!.category_id).toBe(software.id)
+  expect(a.r.customers.getById(customer.id)?.logo_uri).toBe(logo)
   expect(getSyncState(a.db, 'cursor')).toBeNull()
   expect(await planFirstSync(a.db, remote)).toBe('merge')
   await firstSync(a.db, remote, 'merge')
@@ -286,4 +306,57 @@ test('project details are checked, and the secret key is refused', () => {
   expect(() => publishableKey('sb_secret_abc')).toThrow('secret key')
   expect(() => publishableKey(jwt('service_role'))).toThrow('secret key')
   expect(() => publishableKey('hello')).toThrow('publishable key')
+})
+
+test('people, money in and expenses without an account reach the other phone, and the same name twice stays two people', async () => {
+  const remote = online(), a = await phone()
+  const { bank } = await seed(a), sam = a.r.people.create('Sam')
+  a.r.expenseItems.create({ expense_date: '2026-12-06', description: 'Dinner', bank_account_id: null, paid_by_person_id: sam.id, currency: 'INR', amount: 700, kind: 'personal', project_id: null, cost_treatment: null, project_amount: null })
+  a.r.moneyIn.create({ received_date: '2026-12-07', description: 'To spend', bank_account_id: bank.id, amount: 300, kind: 'held', person_id: sam.id })
+  await firstSync(a.db, remote, 'send')
+  const b = await phone()
+  await firstSync(b.db, remote, 'receive')
+  expect([...b.r.people.balances()]).toEqual([...a.r.people.balances()])
+  a.r.people.create('Robin'); b.r.people.create('Robin')
+  for (const one of [a, b, a]) await syncNow(one.db, remote)
+  expect(a.r.people.list().map(row => row.name)).toEqual(['Robin', 'Robin (2)', 'Sam'])
+  expect(b.r.people.list()).toEqual(a.r.people.list())
+})
+
+test('expense receipt files sync separately, resolve clashes and erase on delete', async () => {
+  const remote = online(), a = await phone(), b = await phone()
+  const { bank } = await seed(a)
+  const item = a.r.expenseItems.create({ expense_date: '2026-12-06', description: 'Cable', bank_account_id: bank.id, amount: 500,
+    kind: 'freelance', project_id: null, cost_treatment: null, project_amount: null })
+  a.r.moneyIn.create({ received_date: '2026-12-07', description: 'Refund', bank_account_id: bank.id, amount: 100, kind: 'refund', expense_id: item.id })
+  await firstSync(a.db, remote, 'send')
+  await firstSync(b.db, remote, 'receive')
+  const push = remote.push
+  remote.push = rows => {
+    if (rows.some(row => row.table_name === 'expense_receipts')) {
+      expect(rows).toHaveLength(1)
+      expect(rows[0]!.data).not.toHaveProperty('data')
+    }
+    return push(rows)
+  }
+  await a.r.expenseReceipts.save(item.id, pdf)
+  const first = a.r.expenseReceipts.getByExpense(item.id)!
+  await wait()
+  await b.r.expenseReceipts.save(item.id, { ...pdf, data: 'second' })
+  const second = b.r.expenseReceipts.getByExpense(item.id)!
+  await syncNow(a.db, remote)
+  expect((await syncNow(b.db, remote)).notes).toContain('An expense had two receipts. The newer one was kept.')
+  await syncNow(a.db, remote)
+  expect(a.r.expenseReceipts.data(first.id)).toBeNull()
+  expect(a.r.expenseReceipts.data(second.id)).toBe('second')
+  expect(remote.saved.get('expense_receipts/' + first.id)?.file).toBe('')
+  expect(b.r.moneyIn.list()[0]!.expense_id).toBe(item.id)
+  await wait()
+  a.r.moneyIn.softDelete(a.r.moneyIn.list()[0]!.id)
+  a.r.expenseItems.softDelete(item.id)
+  await syncNow(a.db, remote)
+  await syncNow(b.db, remote)
+  expect(b.r.expenseItems.getById(item.id)).toBeNull()
+  expect(b.r.expenseReceipts.data(second.id)).toBeNull()
+  expect(remote.saved.get('expense_receipts/' + second.id)?.file).toBe('')
 })

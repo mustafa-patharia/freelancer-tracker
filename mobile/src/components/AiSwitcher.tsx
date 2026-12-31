@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { Menu, PressableFeedback, Separator, useThemeColor } from 'heroui-native';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from './Text';
 import { SvgXml } from 'react-native-svg';
 import { AI_IDS, AIS } from '../../../src/data/assistant';
 import { useAppData } from '../lib/app-data';

@@ -142,8 +142,8 @@ export function bankMonthInsights(input: {
   month: string
   currency: Currency
   payments: readonly (CalculatedPayment & { bank_account_id: string })[]
-  expenses: readonly { bank_account_id: string | null; month: string; currency: Currency; business: number; personal: number }[]
-  projectExpenses: readonly { bank_account_id: string; expense_date: string; currency: Currency; kind: string; amount: number }[]
+  expenses: readonly { bank_account_id: string | null; month: string; currency: Currency; business: number; personal: number; income?: number; for_others?: number; from_others?: number; project_refund?: number }[]
+  projectExpenses: readonly { bank_account_id: string | null; expense_date: string; currency: Currency; kind: string; amount: number }[]
   transfers: readonly { from_bank_id: string; to_bank_id: string; transfer_date: string; sent_amount: number; received_amount: number }[]
 }) {
   const {bankId, month, currency, payments, expenses, projectExpenses, transfers} = input
@@ -151,10 +151,13 @@ export function bankMonthInsights(input: {
   const business = spent.reduce((sum, e) => sum + e.business, 0)
   const personal = spent.reduce((sum, e) => sum + e.personal, 0)
   const project = projectExpenses.filter(e => e.bank_account_id === bankId && e.currency === currency && e.kind === 'project' && e.expense_date.slice(0, 7) === month).reduce((sum, e) => sum + e.amount, 0)
+    - spent.reduce((sum, e) => sum + (e.project_refund ?? 0), 0)
+  const income = spent.reduce((sum, e) => sum + (e.income ?? 0), 0)
+  const others = spent.reduce((sum, e) => sum + (e.from_others ?? 0) - (e.for_others ?? 0), 0)
   const receipts = payments.filter(p => p.bank_account_id === bankId && p.currency === currency && p.status === 'Received' && p.date_received?.slice(0, 7) === month).reduce((sum, p) => sum + p.amount, 0)
   const moving = transfers.filter(t => t.transfer_date.slice(0, 7) === month)
   const incoming = moving.filter(t => t.to_bank_id === bankId).reduce((sum, t) => sum + t.received_amount, 0)
   const outgoing = moving.filter(t => t.from_bank_id === bankId).reduce((sum, t) => sum + t.sent_amount, 0)
   const total = business + personal
-  return { business: business - project, project, personal, total, receipts, incoming, outgoing, cashChange: receipts - total + incoming - outgoing }
+  return { business: business - project, project, personal, total, receipts, income, others, incoming, outgoing, cashChange: receipts + income - total + others + incoming - outgoing }
 }

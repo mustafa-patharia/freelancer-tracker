@@ -1,5 +1,5 @@
 import { InputGroup, Label, TextField } from 'heroui-native';
-import { Text } from 'react-native';
+import { Text } from './Text';
 import { GroupInput } from './inputs';
 import { CURRENCY_INFO, type Currency } from '../../../src/domain';
 type Props = {

@@ -19,17 +19,20 @@ export interface ReadResult {
 
 const normal = (text: unknown) => String(text ?? '').toLowerCase().replace(/[^a-z0-9]/g, '')
 
+const columnNames = (column: TemplateSheet['columns'][number]) => [column.label, column.key, ...(column.aliases ?? [])].map(normal)
+const sheetNames = (sheet: TemplateSheet) => [sheet.name, sheet.key, ...(sheet.aliases ?? [])]
+
 function headerScore(sheet: TemplateSheet, header: readonly unknown[]): number {
   const names = new Set(header.map(normal))
   const required = sheet.columns.filter(column => column.required)
-  const matched = required.filter(column => names.has(normal(column.label)) || names.has(normal(column.key))).length
+  const matched = required.filter(column => columnNames(column).some(name => names.has(name))).length
   return required.length ? matched / required.length : 0
 }
 
 /** Finds the template sheet for a file sheet: by its name first, else by the headers it carries (a CSV). */
 function matchSheet(name: string, grid: readonly unknown[][]): { sheet: TemplateSheet; headerIndex: number } | null {
   let best: { sheet: TemplateSheet; headerIndex: number; score: number } | null = null
-  const named = TEMPLATE_SHEETS.find(sheet => normal(sheet.name) === normal(name) || normal(sheet.key) === normal(name))
+  const named = TEMPLATE_SHEETS.find(sheet => sheetNames(sheet).some(title => normal(title) === normal(name)))
   for (let index = 0; index < Math.min(grid.length, 10); index++) {
     for (const sheet of named ? [named] : TEMPLATE_SHEETS) {
       const score = headerScore(sheet, grid[index] ?? [])
@@ -44,13 +47,13 @@ function missingHeadings(name: string, grid: readonly unknown[][]): string[] {
   const like = (text: string) => normal(text).replace(/s$/, '')
   let best: { score: number; missing: string[] } = { score: 0, missing: [] }
   for (const sheet of TEMPLATE_SHEETS) {
-    const named = like(sheet.name) === like(name)
+    const named = sheetNames(sheet).some(title => like(title) === like(name))
     for (const line of grid.slice(0, 10)) {
       const score = headerScore(sheet, line) + (named ? 1 : 0)
       if (score < 0.5 || score <= best.score) continue
       const names = new Set(line.map(normal))
       best = { score, missing: sheet.columns
-        .filter(column => column.required && !names.has(normal(column.label)) && !names.has(normal(column.key))).map(column => column.label) }
+        .filter(column => column.required && !columnNames(column).some(name => names.has(name))).map(column => column.label) }
     }
   }
   return best.missing
@@ -60,7 +63,8 @@ function sheetRows(sheet: TemplateSheet, grid: readonly unknown[][], headerIndex
   const header = (grid[headerIndex] ?? []).map(normal)
   const columnAt = new Map<number, string>()
   for (const column of sheet.columns) {
-    const index = header.findIndex(name => name === normal(column.label) || name === normal(column.key))
+    const names = columnNames(column)
+    const index = header.findIndex(name => names.includes(name))
     if (index >= 0) columnAt.set(index, column.key)
   }
   const rows: RawRow[] = []
@@ -105,12 +109,12 @@ export function readWorkbook(base64: string): ReadResult {
 export function buildTemplate(): string {
   const book = XLSX.utils.book_new()
   const guide: (string | null)[][] = [
-    ['Freelancer Tracker import template'],
-    ['Fill in the sheets you need and leave the rest empty. Keep the header row as it is.'],
+    ['Toucan import template'],
+    ['Optional sheets may stay blank. Keep the column headings.'],
     ['Records link by code: a project names its customer code, a payment names its invoice number.'],
     ['Importing the same file twice adds nothing twice: rows already in the app are skipped.'],
     [],
-    ['Sheet', 'Column', 'Required', 'How to fill it'],
+    ['Sheet', 'Column', 'Required', 'Instructions'],
   ]
   for (const sheet of TEMPLATE_SHEETS) {
     guide.push([sheet.name, null, null, sheet.about])
@@ -119,7 +123,7 @@ export function buildTemplate(): string {
   guide.push([], ['Settings names'], ...Object.keys(SETTING_NAMES).map(name => [null, name]))
   const guideSheet = XLSX.utils.aoa_to_sheet(guide)
   guideSheet['!cols'] = [{ wch: 14 }, { wch: 26 }, { wch: 10 }, { wch: 70 }]
-  XLSX.utils.book_append_sheet(book, guideSheet, 'How to fill')
+  XLSX.utils.book_append_sheet(book, guideSheet, 'Instructions')
   for (const sheet of TEMPLATE_SHEETS) {
     const body = XLSX.utils.aoa_to_sheet([sheet.columns.map(column => column.label)])
     body['!cols'] = sheet.columns.map(column => ({ wch: Math.max(column.label.length + 2, 14) }))

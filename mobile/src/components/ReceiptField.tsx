@@ -1,5 +1,6 @@
 import { Button, Label } from 'heroui-native';
-import { Image, Text, View } from 'react-native';
+import { Image, View } from 'react-native';
+import { Text } from './Text';
 
 type Props = {
   receipt: { file_name: string; mime_type: string; size: number } | null;

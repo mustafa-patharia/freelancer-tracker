@@ -80,12 +80,15 @@ export function calculateMonthlyReport(
     const month = payment.date_received.slice(0, 7)
     monthlyIncome.set(month, (monthlyIncome.get(month) ?? 0) + payment.amount)
   }
-  const expenseByMonth = new Map<string, { personal: number; business: number }>()
+  const expenseByMonth = new Map<string, { personal: number; business: number; others: number }>()
   for (const expense of expenses) {
     if (expense.currency !== currency) continue
-    const total = expenseByMonth.get(expense.month) ?? { personal: 0, business: 0 }
+    const total = expenseByMonth.get(expense.month) ?? { personal: 0, business: 0, others: 0 }
     total.personal += expense.personal
     total.business += expense.business
+    // Money between you and someone else changes what you hold, not what you earned or spent.
+    total.others += (expense.from_others ?? 0) - (expense.for_others ?? 0)
+    if (expense.income) monthlyIncome.set(expense.month, (monthlyIncome.get(expense.month) ?? 0) + expense.income)
     expenseByMonth.set(expense.month, total)
   }
   let savings_balance = openingSavings
@@ -99,7 +102,7 @@ export function calculateMonthlyReport(
     const personal_expenses = expense?.personal ?? 0
     const expenses = business_expenses + personal_expenses
     const left_over = income - expenses
-    savings_balance += left_over
+    savings_balance += left_over + (expense?.others ?? 0)
     months.push({
       month, currency, income, business_expenses, personal_expenses, expenses, left_over,
       added_to_savings: Math.max(0, left_over),
@@ -136,6 +139,7 @@ export function calculateDashboard(input: {
   for (const expense of expenses) {
     add(business, expense.currency, expense.business)
     add(personal, expense.currency, expense.personal)
+    if (expense.income) add(received, expense.currency, expense.income)
   }
   const { left_to_collect, pipeline } = portfolio.totals
   const currencies = currenciesIn(received, pending, business, personal, input.opening_savings, left_to_collect, pipeline)
@@ -150,7 +154,7 @@ export function calculateDashboard(input: {
       currency, income_received, business_expenses, personal_expenses, expenses: total_expenses, left_over,
       coverage: total_expenses === 0 ? '–' as const : income_received / total_expenses,
       savings_balance: input.months[currency]?.at(-1)?.savings_balance ?? opening,
-      verdict: total_expenses === 0 ? 'No expenses yet' : left_over >= 0 ? 'Within income' : 'Overspending',
+      verdict: total_expenses === 0 ? 'No Expenses' : left_over >= 0 ? 'Within income' : 'Overspending',
       pending_income: pending[currency] ?? 0,
       left_to_collect: left_to_collect[currency] ?? 0,
       pipeline: pipeline[currency] ?? 0,

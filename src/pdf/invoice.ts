@@ -1,17 +1,14 @@
 import type { BankAccountRow, ExpenseItemRow, CustomerRow, InvoiceRow, PaymentRow, ProjectRow, ServiceRow } from '../data/types'
-import { calculateInvoice, formatMoney, type Currency } from '../domain'
-
-const esc = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, char =>
-  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!)
-const line = (...values: (string | null | undefined)[]) => values.filter(Boolean).map(value => esc(value).replace(/\r\n|\r|\n/g, '<br>')).join('<br>')
-const field = (label: string, value?: string | null) => value ? `<div><strong>${esc(label)}:</strong> ${esc(value)}</div>` : ''
-const safeFile = (value: string) => value.replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '')
+import { billingStages, calculateInvoice, invoiceStages, taxWithin, type Currency, type Quotation } from '../domain'
+import { showDate } from '../domain/dates'
+import { businessLines, contact, esc, field, line, money, page, safeFile, text, type Money } from './page'
 
 export interface InvoiceContent {
   invoice: InvoiceRow; customer: CustomerRow; accounts: readonly BankAccountRow[]; payments: readonly PaymentRow[]
   project?: ProjectRow | null; services: readonly ServiceRow[]; reimbursements?: readonly ExpenseItemRow[]; profile: Record<string, string | null>
+  /** The project's quotations, to name the payment stages billed. */
+  quotations?: readonly Quotation[]
 }
-type Money = { value: number; currency: Currency }
 
 /** Everything an invoice says, once. The PDF and the preview in the app both print this. */
 export function invoiceDocument(input: InvoiceContent) {
@@ -26,10 +23,16 @@ export function invoiceDocument(input: InvoiceContent) {
   for (const payment of receipts) received.set(payment.currency, (received.get(payment.currency) ?? 0) + payment.amount)
   const amount = (value: number, currency: Currency = invoice.currency): Money => ({ value, currency })
   const milestone = invoice.invoice_pct == null ? null : (invoice.invoice_pct * 100).toFixed(2).replace(/\.?0+$/, '') + '%'
-  const work = [project && `Freelance services – ${project.name}`, ...services.map(service => `${service.description} (${service.service_month})`)]
-  const text = (...values: (string | null | undefined)[]) => values.filter((value): value is string => !!value)
-  const contact = (...values: (string | null | undefined)[]) => text(...values).join(' | ')
-  const totals: { label: string; amount: Money }[] = [{ label: 'Invoice Total', amount: amount(invoice.billed_amount) }]
+  const work = [project?.name, ...services.map(service => `${service.description} (${service.service_month})`)]
+  const keys = invoiceStages(invoice), stages = billingStages(input.quotations ?? [], []).filter(stage => keys.includes(stage.key))
+  const fee = invoice.billed_amount - (invoice.reimbursement_amount ?? 0), staged = stages.reduce((sum, stage) => sum + stage.amount, 0)
+  // Tax was quoted inside the price, so the invoice says how much of it is tax.
+  const taxes = new Map<string, number>()
+  for (const { quotation, amount: part } of stages) if (quotation.tax_pct) {
+    const label = `Includes ${quotation.tax_label ?? 'Tax'} ${quotation.tax_pct}%`
+    taxes.set(label, (taxes.get(label) ?? 0) + taxWithin(part, quotation.tax_pct))
+  }
+  const totals: { label: string; amount: Money }[] = [{ label: 'Invoice Total', amount: amount(invoice.billed_amount) }, ...[...taxes].map(([label, value]) => ({ label, amount: amount(value) }))]
   if (invoice.alt_currency && invoice.alt_amount != null && !paid) totals.push({ label: 'Alternatively Payable In', amount: amount(invoice.alt_amount, invoice.alt_currency) })
   if (calc.paid_bonus) totals.push({ label: 'Bonus Received', amount: amount(calc.paid_bonus) })
   for (const [currency, value] of received) totals.push({ label: 'Amount Received', amount: amount(value, currency) })
@@ -41,22 +44,23 @@ export function invoiceDocument(input: InvoiceContent) {
     ['UPI ID', !paid && invoice.currency === 'INR' ? bank.upi_id : null],
   ]
   return {
-    title: calc.pdf_title, code: invoice.code, date: invoice.invoice_date, currency: invoice.currency,
+    logo: profile.business_logo ?? null, title: calc.pdf_title, code: invoice.code, date: showDate(invoice.invoice_date), currency: invoice.currency,
     paid, status: paid ? 'Paid' : calc.status === 'PARTIALLY PAID' ? 'Partially Paid' : 'Unpaid',
-    from: text(profile.name, profile.professional_title || 'Independent Freelancer', profile.billing_address,
-      contact(profile.billing_email, profile.phone), profile.tax_id ? `${profile.tax_id_label || 'Tax ID'}: ${profile.tax_id}` : null, profile.website),
+    from: businessLines(profile),
     billTo: text(customer.billing_name || customer.client_name, customer.billing_address,
       contact(customer.billing_email, customer.mobile), customer.tax_id ? `Tax ID: ${customer.tax_id}` : null, customer.website),
-    milestone,
+    milestone: milestone ?? (stages.some(stage => stage.id !== 'full') ? '' : null),
     items: [
-      { description: text(...work.map(item => item || null)).join(' + ') || 'Freelance services', milestone, amount: amount(invoice.billed_amount - (invoice.reimbursement_amount ?? 0)) },
-      ...(input.reimbursements ?? []).map(item => ({ description: `${item.description} (reimbursable)`, milestone: null, amount: amount(item.project_amount ?? 0) })),
+      // Billed in one go, it names the work itself, because there is no stage to name.
+      ...stages.map(stage => ({ description: `${project?.name ?? 'Project'}: ${stage.id === 'full' ? stage.quotation.items.map(item => item.description).join(', ') : stage.label}${stage.quotation.sent_on ? ` (${stage.quotation.code})` : ''}`, milestone: stage.id === 'full' ? null : `${stage.pct}%`, amount: amount(stage.amount) })),
+      ...(fee > staged || !stages.length ? [{ description: text(...(stages.length && services.length ? work.slice(1) : work)).join(' + ') || 'Services', milestone, amount: amount(fee - staged) }] : []),
+      ...(input.reimbursements ?? []).map(item => ({ description: `${item.description} (reimbursable)`, milestone: null, amount: amount(item.billed_amount ?? item.project_amount ?? 0) })),
     ],
     totals,
     balance: amount(paid ? 0 : calc.receivable, calc.paid_currency),
     payments: receipts.length > 1 || (receipts.length === 1 && !paid) ? receipts.map(payment => {
       const into = account.get(payment.bank_account_id)
-      return { date: payment.date_received ?? '', method: into?.kind === 'cash' ? 'Cash' : into?.bank_name ?? 'Bank', amount: amount(payment.amount, payment.currency) }
+      return { date: payment.date_received ? showDate(payment.date_received) : '', method: into?.kind === 'cash' ? 'Cash' : into?.bank_name ?? 'Bank', amount: amount(payment.amount, payment.currency) }
     }) : [],
     payTo: paid && receipts.length > 1 ? null : {
       title: paid ? 'Paid To' : 'Pay To',
@@ -69,27 +73,17 @@ export function invoiceDocument(input: InvoiceContent) {
 
 export function invoicePdf(input: InvoiceContent) {
   const doc = invoiceDocument(input)
-  const money = ({ value, currency }: Money) => esc(currency === 'AED' || currency === 'SAR' ? `${currency} ${(value / 100).toFixed(2)}` : formatMoney(value, currency))
   return {
     fileName: `${safeFile(doc.code)}_${safeFile(input.customer.client_name) || 'Customer'}.pdf`,
-    html: `<!doctype html><html><head><meta charset="UTF-8"><style>
-      @page { size:A4; margin:20mm; } * { box-sizing:border-box; } body {font-family:Arial,sans-serif;color:#243837;font-size:13px;line-height:1.5;}
-      h1 {color:#243837;font-size:34px;margin:0} h2 {font-size:13px;color:#243837;text-transform:uppercase;margin:0 0 8px}
-      header {border-bottom:3px solid #243837;padding-bottom:14px;margin-bottom:28px} .meta{color:#526462}
-      table{border-collapse:collapse;width:100%} .parties td{vertical-align:top;width:50%;padding:0 20px 22px 0}
-      .items th{background:#243837;color:white;padding:10px;text-align:left} .items td{padding:16px 10px;border-bottom:1px solid #D1D1D1}
-      .right{text-align:right!important} .totals{width:55%;margin:20px 0 25px auto}.totals td{padding:7px 0;border-bottom:1px solid #E2E2E2}
-      .payments{margin-top:20px}.payments th{text-align:left;padding:7px 0;border-bottom:1px solid #243837}.payments td{padding:7px 0;border-bottom:1px solid #E2E2E2}
-      .bank{border:1px solid #D1D1D1;padding:16px;margin-top:20px} footer{margin-top:30px;border-top:1px solid #D1D1D1;padding-top:12px;color:#526462;font-size:11px}
-      </style></head><body><header><h1>${doc.title}</h1><div class="meta">${esc(doc.code)} &nbsp; | &nbsp; ${esc(doc.date)} &nbsp; | &nbsp; ${esc(doc.currency)}</div></header>
+    html: page(doc, `${esc(doc.code)} &nbsp; | &nbsp; ${esc(doc.date)} &nbsp; | &nbsp; ${esc(doc.currency)}`, `
       <table class="parties"><tr><td><h2>From</h2>${line(...doc.from)}</td><td><h2>Bill To</h2>${line(...doc.billTo)}</td></tr></table>
-      <table class="items"><thead><tr><th>Description</th>${doc.milestone ? '<th>Milestone</th>' : ''}<th class="right">Amount</th></tr></thead><tbody>
-      ${doc.items.map(item => `<tr><td>${esc(item.description)}</td>${doc.milestone ? `<td>${esc(item.milestone)}</td>` : ''}<td class="right">${money(item.amount)}</td></tr>`).join('')}</tbody></table>
-      <table class="totals">${doc.totals.map(row => `<tr><td>${row.label}</td><td class="right">${money(row.amount)}</td></tr>`).join('')}
+      <table class="items"><thead><tr><th>Description</th>${doc.milestone != null ? '<th>Milestone</th>' : ''}<th class="right">Amount</th></tr></thead><tbody>
+      ${doc.items.map(item => `<tr><td>${esc(item.description)}</td>${doc.milestone != null ? `<td>${esc(item.milestone)}</td>` : ''}<td class="right">${money(item.amount)}</td></tr>`).join('')}</tbody></table>
+      <table class="totals">${doc.totals.map(row => `<tr><td>${esc(row.label)}</td><td class="right">${money(row.amount)}</td></tr>`).join('')}
       <tr><td><strong>Balance Due</strong></td><td class="right"><strong>${money(doc.balance)}</strong></td></tr>
       <tr><td>Status</td><td class="right"><strong>${doc.status}</strong></td></tr></table>
       ${doc.payments.length ? `<div class="payments"><h2>Payments Received</h2><table><thead><tr><th>Date</th><th>Method</th><th class="right">Amount</th></tr></thead><tbody>${doc.payments.map(payment => `<tr><td>${esc(payment.date)}</td><td>${esc(payment.method)}</td><td class="right">${money(payment.amount)}</td></tr>`).join('')}</tbody></table></div>` : ''}
       ${doc.payTo ? `<div class="bank"><h2>${doc.payTo.title}</h2>${line(...doc.payTo.lines)}${doc.payTo.details.map(([label, value]) => field(label, value)).join('')}</div>` : ''}
-      ${doc.enquiries ? `<footer>Invoice Enquiries: ${esc(doc.enquiries)}</footer>` : ''}</body></html>`,
+      ${doc.enquiries ? `<footer>Invoice Enquiries: ${esc(doc.enquiries)}</footer>` : ''}`),
   }
 }

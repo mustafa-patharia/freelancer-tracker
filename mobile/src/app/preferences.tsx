@@ -13,7 +13,7 @@ import { useForm } from '../lib/form';
 export default function PreferencesScreen() {
   const { db, repos } = useAppData();
   const form = useForm({ currency: getHomeCurrency(db), month: repos.settings.get('first_month_tracked') ?? '' });
-  return <ScrollView className="flex-1 bg-background" keyboardShouldPersistTaps="handled" contentContainerClassName="px-5 pt-4 gap-4 pb-8">
+  return <ScrollView className="flex-1 bg-background" keyboardShouldPersistTaps="handled" contentContainerClassName="px-4 pt-4 gap-4 pb-8">
     <Card><Card.Body className="gap-4">
       <Dropdown label="Default Currency" options={currencyOptions(repos.bankAccounts.list(), getHomeCurrency(db))} value={form.values.currency} onChange={value => form.change('currency', value as Currency)}/>
       <DateField label="First Month Tracked" value={form.values.month} onChange={value => form.change('month', value)} monthOnly optional/>

@@ -1,23 +1,31 @@
-import { router } from 'expo-router';
-import { Separator } from 'heroui-native';
-import { ListGroup } from '../components/surfaces';
-import { ScrollView, Text, View, useWindowDimensions } from 'react-native';
-import { IconCircle } from '../components/IconCircle';
-const entries=[
-  {title:'Record Payment',icon:'payment',path:'/invoice-picker',tone:'lime'},
-  {title:'New Invoice',icon:'invoice',path:'/invoice',tone:'neutral'},
-  {title:'Log Hours',icon:'clock',path:'/service-picker',tone:'violet'},
-  {title:'Add Expense',icon:'expense',path:'/expense',tone:'orange'},
-  {title:'Transfer Funds',icon:'money',path:'/transfer',tone:'neutral'},
-  {title:'New Project',icon:'project',path:'/project',tone:'neutral'},
-  {title:'New Service',icon:'work',path:'/service',tone:'violet'},
-  {title:'New Vendor Bill',icon:'invoice',path:'/bill',tone:'orange'},
-] as const;
+import { router, type Href } from 'expo-router';
+import { PressableFeedback } from 'heroui-native';
+import { ScrollView, useWindowDimensions, View } from 'react-native';
+import { Text } from '../components/Text';
+import { SvgXml } from 'react-native-svg';
+import { useCSSVariable } from 'uniwind';
+import { looks } from '../components/IconCircle';
+import { icons } from '../lib/icons';
+import { useModules, type ModuleKey } from '../lib/modules';
 
-export default function QuickAdd(){
-  const {height}=useWindowDimensions();
-  return <ScrollView className="bg-background" style={{flexGrow:0,maxHeight:Math.floor(height*0.85)}} contentContainerClassName="p-5 pb-6 gap-4" showsVerticalScrollIndicator={false}>
-    <Text className="font-display text-2xl text-foreground">Quick Add</Text>
-    <ListGroup>{entries.map((entry,index)=><View key={entry.path}>{index>0&&<Separator className="ml-16 mr-4"/>}<ListGroup.Item className="min-h-14" onPress={()=>router.replace(entry.path)}><ListGroup.ItemPrefix><IconCircle icon={entry.icon} tone={entry.tone} size="size-9"/></ListGroup.ItemPrefix><ListGroup.ItemContent><ListGroup.ItemTitle>{entry.title}</ListGroup.ItemTitle></ListGroup.ItemContent><ListGroup.ItemSuffix/></ListGroup.Item></View>)}</ListGroup>
+type Entry = readonly [name: string, icon: keyof typeof icons, path: Href, module?: ModuleKey];
+/** A line for each kind of work, in the order it happens. The colour says the kind, so no heading is needed. */
+const lines = [
+  { tone: 'lime', entries: [['Invoice', 'invoice', '/invoice'], ['Payment', 'payment', '/invoice-picker'], ['Transfer', 'transfer', '/transfer']] },
+  { tone: 'orange', entries: [['Expense', 'expense', '/expense', 'expenses'], ['Bill', 'bill', '/bill', 'bills'], ['Repayment', 'repayment', '/money-in?kind=repayment', 'people']] },
+  { tone: 'violet', entries: [['Project', 'project', '/project'], ['Service', 'work', '/service', 'services'], ['Hours', 'clock', '/service-picker', 'services']] },
+] as const satisfies readonly { tone: keyof typeof looks; entries: readonly Entry[] }[];
+
+export default function QuickAdd() {
+  const { height } = useWindowDimensions(), inks = useCSSVariable(lines.map(line => looks[line.tone][1])).map(String), modules = useModules();
+  const shown = lines.map(({ tone, entries }, index) => ({ tone, ink: inks[index]!, entries: (entries as readonly Entry[]).filter(([, , , module]) => !module || modules[module]) })).filter(line => line.entries.length > 0);
+  // Every line has the same number of columns, so the icons stand under each other.
+  const columns = Math.max(...shown.map(line => line.entries.length));
+  return <ScrollView accessibilityLabel="Quick Add" className="bg-surface" style={{ flexGrow: 0, maxHeight: Math.floor(height * 0.85) }} contentContainerClassName="px-4 pt-6 pb-8 gap-6" showsVerticalScrollIndicator={false}>
+    {shown.map(({ tone, ink, entries }) => <View key={tone} className="flex-row">{entries.map(([name, icon, path]) =>
+      <PressableFeedback key={name} accessibilityRole="button" accessibilityLabel={name} onPress={() => router.replace(path)} className="flex-1 items-center gap-2 py-1 rounded-2xl">
+        <View className={`size-14 rounded-[18px] items-center justify-center ${looks[tone][0]}`}><SvgXml xml={icons[icon].replace(/black/g, ink)} width={24} height={24}/></View>
+        <Text className="font-medium text-foreground text-sm" numberOfLines={1}>{name}</Text>
+      </PressableFeedback>)}{Array.from({ length: columns - entries.length }, (_, index) => <View key={index} className="flex-1"/>)}</View>)}
   </ScrollView>;
 }

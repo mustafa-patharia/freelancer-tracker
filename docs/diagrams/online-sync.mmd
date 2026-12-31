@@ -1,0 +1,13 @@
+%% title: Online sync
+flowchart LR
+  subgraph one["Phone"]
+    save["i:save <b>Saved record</b>"]:::sky
+    queue["i:list <b>Sync queue</b><br/><span class='s'>Filled by triggers</span>"]:::lav
+    engine["i:refresh-cw <b>Sync engine</b><br/><span class='s'>Newest change wins</span>"]:::lav
+  end
+  subgraph cloud["Supabase"]
+    table[("i:database <b>tracker_records</b><br/><span class='s'>Own project</span>")]:::mint
+  end
+  second["i:smartphone <b>Second phone</b><br/><span class='s'>Sends its own back</span>"]:::sky
+  save --> queue --> engine
+  engine --> table --> second

@@ -1,11 +1,12 @@
 import { useState, type ReactNode } from 'react';
 import { Card } from './surfaces';
-import { type GestureResponderEvent, Text, useWindowDimensions, View } from 'react-native';
+import { type GestureResponderEvent, useWindowDimensions, View } from 'react-native';
+import { Text } from './Text';
 import { BarChart, LineChart, PieChart } from 'react-native-gifted-charts';
 import { useCSSVariable } from 'uniwind';
 import type { ChartSpec } from '../../../src/data/assistant';
 import { shortMonthLabel } from '../../../src/domain/home';
-import { hideFigures, useAmountsHidden, useMoney } from '../lib/privacy';
+import { formatMoney } from '../../../src/domain';
 
 const isTime = (label: string) => /^\d{4}(-\d{2}){0,2}$/.test(label);
 /** '2026-09' reads as 'Sep 2026', and '2026-09-05' as '5 Sep 2026'. */
@@ -18,12 +19,12 @@ const shortLabel = (label: string) => label.length === 7 ? shortMonthLabel(label
 
 /** Draws a chart the assistant asked for. Its figures come from the records, and every value can also be read as text. */
 export function AnswerChart({ chart }: { chart: ChartSpec }) {
-  const money = useMoney(), hidden = useAmountsHidden(), { width } = useWindowDimensions();
+  const { width } = useWindowDimensions();
   const [picked, setPicked] = useState(chart.points.length - 1);
   const color = useCSSVariable(['--color-lime-500', '--color-orange-500', '--color-violet-500', '--color-mark-neutral', '--color-mark-rest', '--color-line-lime', '--color-line-orange', '--color-line-violet', '--color-muted', '--color-surface', '--color-mark-edge']).map(String);
   const [lime, orange, violet, neutral, rest, limeLine, orangeLine, violetLine, muted, surface, edge] = color;
   const { currency, points, series, type } = chart;
-  const show = (value: number) => currency ? money(value, currency) : String(Math.round(value * 100) / 100);
+  const show = (value: number) => currency ? formatMoney(value, currency) : String(Math.round(value * 100) / 100);
 
   // Money in is lime and money out is orange, as everywhere else in the app.
   const used = new Set<number>();
@@ -51,9 +52,9 @@ export function AnswerChart({ chart }: { chart: ChartSpec }) {
   const above = Math.max(1, Math.ceil(high / stepValue)), below = Math.ceil(-low / stepValue), stepHeight = 140 / (above + below);
   const split = below ? { noOfSections: above, stepValue, stepHeight, maxValue: above * stepValue, noOfSectionsBelowXAxis: below, labelsDistanceFromXaxis: below * stepHeight, xAxisThickness: 1, xAxisColor: rest } : { noOfSections: 3, height: 140, xAxisThickness: 0 };
 
-  return <Card className="p-5 gap-4">
-    <Card.Header className="gap-2"><Card.Title className="font-display">{hidden ? hideFigures(chart.title) : chart.title}</Card.Title>
-      {series.length > 1 && <View className="flex-row flex-wrap gap-x-4 gap-y-1">{series.map((name, index) => <View key={name} className="flex-row items-center gap-1.5"><View className="size-2 rounded-full border border-mark-edge" style={{ backgroundColor: fills[index]!.fill }}/><Text className="text-xs font-medium text-foreground">{name}</Text></View>)}</View>}
+  return <Card className="p-4 gap-4">
+    <Card.Header className="gap-2"><Card.Title className="font-display">{chart.title}</Card.Title>
+      {series.length > 1 && <View className="flex-row flex-wrap gap-x-4 gap-y-1">{series.map((name, index) => <View key={name} className="flex-row items-center gap-2"><View className="size-2 rounded-full border border-mark-edge" style={{ backgroundColor: fills[index]!.fill }}/><Text className="text-xs font-medium text-foreground">{name}</Text></View>)}</View>}
     </Card.Header>
     <Card.Body className="gap-4">
       {type === 'pie' ? <>
@@ -70,7 +71,7 @@ export function AnswerChart({ chart }: { chart: ChartSpec }) {
               ...(index === 0 && at % every === 0 ? { label: shortLabel(point.label), labelWidth: 44, labelTextStyle: { ...labelStyle, transform: [{ translateX: (group - 44) / 2 * (point.values[0]! < 0 ? -1 : 1) }] } } : {}) })))}
             hideYAxisText yAxisLabelWidth={0} yAxisThickness={0} hideRules/>}
         </Slide>
-      </> : points.map(point => <View key={point.label} className="gap-1.5">
+      </> : points.map(point => <View key={point.label} className="gap-2">
         <Text className="text-sm font-medium text-foreground" numberOfLines={2}>{fullLabel(point.label)}</Text>
         {point.values.map((value, index) => <View key={series[index]} className="flex-row items-center gap-3">
           <View className="h-3 flex-1"><View className="h-3 rounded-full border border-mark-edge" style={{ width: `${Math.max(4, Math.abs(value) / most * 100)}%`, backgroundColor: value < 0 ? rest : fills[index]!.fill, opacity: value === 0 ? 0 : 1 }}/></View>

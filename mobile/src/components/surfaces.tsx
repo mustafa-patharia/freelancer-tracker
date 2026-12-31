@@ -61,12 +61,16 @@ function CardRoot({ className, style, art, ...props }: ComponentProps<typeof Bas
 }
 export const Card = Object.assign(CardRoot, { Header: BaseCard.Header, Body: BaseCard.Body, Footer: BaseCard.Footer, Title: BaseCard.Title, Description: BaseCard.Description });
 
+/** Its rows have their own 16 of padding. The library adds another 16 around them, which put them out of line with every card. */
 function ListGroupRoot({ className, style, children, ...props }: ComponentProps<typeof BaseListGroup>) {
-  return <BaseListGroup {...props} className={flat(className)} style={[style, bare]}><Squircle className={className}/>{children}</BaseListGroup>;
+  return <BaseListGroup {...props} className={flat('p-0 ' + (className ?? ''))} style={[style, bare]}><Squircle className={className}/>{children}</BaseListGroup>;
 }
-export const ListGroup = Object.assign(ListGroupRoot, { Item: BaseListGroup.Item, ItemPrefix: BaseListGroup.ItemPrefix, ItemContent: BaseListGroup.ItemContent, ItemTitle: BaseListGroup.ItemTitle, ItemDescription: BaseListGroup.ItemDescription, ItemSuffix: BaseListGroup.ItemSuffix });
+/** Without content it is an arrow, whose drawing has 5 of empty space at its end. */
+const ListGroupSuffix = (props: ComponentProps<typeof BaseListGroup.ItemSuffix>) => <BaseListGroup.ItemSuffix {...props} className={(props.children == null ? '-mr-[5px] ' : '') + (props.className ?? '')}/>;
+export const ListGroup = Object.assign(ListGroupRoot, { Item: BaseListGroup.Item, ItemPrefix: BaseListGroup.ItemPrefix, ItemContent: BaseListGroup.ItemContent, ItemTitle: BaseListGroup.ItemTitle, ItemDescription: BaseListGroup.ItemDescription, ItemSuffix: ListGroupSuffix });
 
+/** 16 inside, as in a card. The library has 12. */
 function AlertRoot({ className, style, ...props }: ComponentProps<typeof BaseAlert>) {
-  return <BaseAlert {...props} className={flat(className)} style={[style, bare]} background={<Squircle className={className}/>}/>;
+  return <BaseAlert {...props} className={flat('p-4 ' + (className ?? ''))} style={[style, bare]} background={<Squircle className={className}/>}/>;
 }
 export const Alert = Object.assign(AlertRoot, { Indicator: BaseAlert.Indicator, Content: BaseAlert.Content, Title: BaseAlert.Title, Description: BaseAlert.Description });

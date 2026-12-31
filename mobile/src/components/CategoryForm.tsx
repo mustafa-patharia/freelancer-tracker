@@ -11,7 +11,7 @@ import { showPopUp } from '../lib/pop-up';
 export function CategoryForm({ list, users }: { list: 'categories' | 'expenseCategories'; users: string }) {
   const { id } = useLocalSearchParams<{ id?: string }>(), { repos } = useAppData();
   const repo = repos[list], row = id ? repo.getById(id) : null, form = useForm({ name: row?.name ?? '' });
-  return <FormScroll className="flex-1 bg-background" contentContainerClassName="px-5 pt-4 gap-4 pb-8">
+  return <FormScroll className="flex-1 bg-background" contentContainerClassName="px-4 pt-4 gap-4 pb-8">
     <Card><Card.Body><TextField isRequired><Label>Category Name</Label><Input value={form.values.name} onChangeText={value => form.change('name', value)}/></TextField></Card.Body></Card>
     {!!form.error && <Alert status="danger"><Alert.Content><Alert.Description>{form.error}</Alert.Description></Alert.Content></Alert>}
     <Button isDisabled={form.busy || !form.values.name.trim()} onPress={() => void form.submit(() => {
@@ -19,6 +19,6 @@ export function CategoryForm({ list, users }: { list: 'categories' | 'expenseCat
       if (row) repo.update(row.id, { name: form.values.name }); else repo.create(form.values.name);
       router.back();
     })}>Save Category</Button>
-    {row && <Button variant="danger-soft" onPress={() => showPopUp('Delete Category?', `Categories used by ${users} cannot be deleted.`, [{text:'Cancel',style:'cancel'}, { text: 'Delete', style: 'destructive', onPress: () => void form.submit(() => { repo.softDelete(row.id); router.back(); }) }])}>Delete Category</Button>}
+    {row && <Button variant="danger-soft" onPress={() => showPopUp('Delete Category', `Categories used by ${users} cannot be deleted.`, [{text:'Cancel',style:'cancel'}, { text: 'Delete', style: 'destructive', onPress: () => void form.submit(() => { repo.softDelete(row.id); router.back(); }) }])}>Delete Category</Button>}
   </FormScroll>;
 }

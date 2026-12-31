@@ -53,7 +53,6 @@ export function hideMoney(_amount: MinorUnits, currency: Currency): string {
 }
 
 export function formatMoney(amount: MinorUnits, currency: Currency): string {
-  // The dirham and riyal signs are wide, so they stand a space apart from the amount. It never breaks across lines.
-  const gap = currency === 'AED' || currency === 'SAR' ? '\u00A0' : ''
-  return `${amount < 0 ? '-' : ''}${CURRENCY_INFO[currency].symbol}${gap}${formatAmount(amount, currency)}`
+  // Keep the symbol and amount together when the surrounding text wraps.
+  return `${amount < 0 ? '-' : ''}${CURRENCY_INFO[currency].symbol}\u00A0${formatAmount(amount, currency)}`
 }

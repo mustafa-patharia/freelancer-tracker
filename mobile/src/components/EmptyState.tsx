@@ -8,7 +8,7 @@ import { useArt } from './Illustration';
 type Props = { title: string; description: string; illustration: keyof typeof emptyArt; actionVariant?: 'primary' | 'outline'; actionLabel?: string; onAction?: () => void };
 export function EmptyState({ title, description, illustration, actionVariant = 'primary', actionLabel, onAction }: Props) {
   const { height } = useWindowDimensions(), art = useArt(emptyArt[illustration].xml);
-  return <Card className="p-6 gap-5">
+  return <Card className="p-6 gap-4">
     <Card.Body className="items-center gap-3 py-4">
       <View className="w-full items-center" style={{ height: Math.min(200, height * 0.26) }} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
         <SvgXml xml={art} width="80%" height="100%"/>

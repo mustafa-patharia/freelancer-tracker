@@ -2,7 +2,8 @@ import { memo, startTransition, useEffect, useRef, useState } from 'react';
 import { router } from 'expo-router';
 import { Chip, Separator } from 'heroui-native';
 import { Card } from './surfaces';
-import { Text, View, useWindowDimensions } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
+import { Text } from './Text';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -14,19 +15,19 @@ import { CardButton } from './CardButton';
 import { useMoney } from '../lib/privacy';
 
 export type AccountCardData = { account: BankAccountRow; look: ReturnType<typeof accountLook>; balance: number; received: number; collect: number };
-const GAP = 12, GUTTER = 20, PEEK = 24, SPRING = { damping: 26, stiffness: 260, mass: 0.9 };
+const GAP = 16, GUTTER = 16, PEEK = 32, SPRING = { damping: 26, stiffness: 260, mass: 0.9 };
 
 const AccountCard = memo(function AccountCard({ data: { account, look, balance, received, collect }, width, month }: { data: AccountCardData; width: number; month: string }) {
   const formatMoney = useMoney();
   const money = (value: number) => formatMoney(value, account.currency);
-  return <CardButton className={look.card + ' p-5 gap-4'} art={look.pattern} style={{ width }} hint="Opens Account Details" onPress={() => router.push({ pathname: '/bank-detail', params: { id: account.id } })}>
+  return <CardButton className={look.card + ' p-4 gap-4'} art={look.pattern} style={{ width }} hint="Opens Account Details" onPress={() => router.push({ pathname: '/bank-detail', params: { id: account.id } })}>
     <Card.Header className="flex-row items-center gap-2">
       <Text className="text-snow-500 font-medium flex-shrink" numberOfLines={1}>{accountName(account)}</Text>
       <Chip variant="soft" size="sm" className={look.inner}><Chip.Label className="text-snow-500">{account.kind === 'cash' ? 'Cash, ' : ''}{account.currency}</Chip.Label></Chip>
     </Card.Header>
     <Card.Body className="gap-2">
       <Text className="font-normal text-silver-300">Balance</Text>
-      <Text className="text-snow-500 font-display text-[36px] tabular-nums" adjustsFontSizeToFit numberOfLines={1}>{money(balance)}</Text>
+      <Text className="text-snow-500 font-display text-4xl tabular-nums" adjustsFontSizeToFit numberOfLines={1}>{money(balance)}</Text>
       <Separator className={look.divider + ' my-2'}/>
       <View className="flex-row gap-4">
         <View className="flex-1 gap-1"><Text className="font-normal text-silver-300 text-xs">Received in {month}</Text><Text className="font-semibold text-snow-500 text-lg" numberOfLines={1} adjustsFontSizeToFit>{money(received)}</Text></View>

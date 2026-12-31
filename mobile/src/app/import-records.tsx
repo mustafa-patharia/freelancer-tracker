@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Stack } from 'expo-router';
 import { Chip, Separator } from 'heroui-native';
-import { FlatList, Text, View } from 'react-native';
+import { FlatList, View } from 'react-native';
+import { Text } from '../components/Text';
 import { shownImportRecords } from '../lib/import-records';
 
 export default function ImportRecordsScreen() {
@@ -9,8 +10,9 @@ export default function ImportRecordsScreen() {
   const records = shown?.records ?? [];
   return <>
     <Stack.Screen options={{ title: shown?.name ?? 'Records' }}/>
-    <FlatList className="flex-1 bg-background" contentContainerClassName="px-5 pt-4 pb-8" data={records} keyExtractor={(_, index) => String(index)}
-      ListHeaderComponent={records.length ? <Text className="pb-4 font-normal text-muted">{records.length} {records.length === 1 ? 'row' : 'rows'}</Text> : undefined}
+    <View className="flex-1 bg-background">
+    {records.length > 0 && <Text className="p-4 font-normal text-muted">{records.length} {records.length === 1 ? 'row' : 'rows'}</Text>}
+    <FlatList className="flex-1" contentContainerClassName={records.length ? 'px-4 pb-8' : 'px-4 pt-4 pb-8'} data={records} keyExtractor={(_, index) => String(index)}
       ListEmptyComponent={<Text className="font-normal text-muted">Go back and choose your spreadsheet again.</Text>}
       renderItem={({ item, index }) => <View className={'bg-surface px-4 ' + (index === 0 ? 'rounded-t-3xl ' : '') + (index === records.length - 1 ? 'rounded-b-3xl' : '')}>
         {index > 0 && <Separator/>}
@@ -23,5 +25,6 @@ export default function ImportRecordsScreen() {
           {item.status !== 'added' && <Chip variant="soft" color={item.status === 'skipped' ? 'danger' : 'default'}>{item.status === 'skipped' ? 'Problem' : 'Existing'}</Chip>}
         </View>
       </View>}/>
+    </View>
   </>;
 }

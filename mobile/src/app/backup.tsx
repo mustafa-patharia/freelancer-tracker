@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Button } from 'heroui-native';
 import { Alert, Card } from '../components/surfaces';
-import { ScrollView, Text } from 'react-native';
+import { ScrollView } from 'react-native';
+import { Text } from '../components/Text';
 import { makeBackup, restoreBackup, validateBackup, type Backup } from '../../../src/data/backup';
 import { useAppData } from '../lib/app-data';
 import { useForm } from '../lib/form';
@@ -11,7 +12,7 @@ import { authenticateDevice,useSecurity } from '../lib/security';
 import { showPopUp } from '../lib/pop-up';
 
 function readJson(text: string) {
-  try { return JSON.parse(text); } catch { throw new Error('This file is not a Freelancer Tracker backup.'); }
+  try { return JSON.parse(text); } catch { throw new Error('This file is not a Toucan backup.'); }
 }
 
 export default function BackupScreen() {
@@ -20,7 +21,7 @@ export default function BackupScreen() {
   const form = useForm({});
   const [backup,setBackup] = useState<Backup|null>(null);
   const [message,setMessage] = useState('');
-  return <ScrollView className="flex-1 bg-background" contentContainerClassName="px-5 pt-4 gap-4 pb-8">
+  return <ScrollView className="flex-1 bg-background" contentContainerClassName="px-4 pt-4 gap-4 pb-8">
     <Card><Card.Body className="gap-3"><Card.Title>Export Backup</Card.Title>
       <Card.Description>Share a JSON file of your financial data, payment receipts included. Your exchange rate and AI keys are left out. Keep the file somewhere private.</Card.Description>
       <Button isDisabled={form.busy} onPress={()=>void form.submit(async()=>{
@@ -39,7 +40,7 @@ export default function BackupScreen() {
       })}>Choose Backup</Button>
       {backup && <>
         <Text className="font-normal text-foreground">{Object.values(backup.tables).reduce((total,rows)=>total+rows.length,0)} records, saved {backup.createdAt.slice(0,10)}</Text>
-        <Button variant="danger" isDisabled={form.busy} onPress={()=>showPopUp('Replace All Data?','Current data in this app will be replaced. Keep a backup first.',[{text:'Cancel',style:'cancel'},{text:'Restore',style: 'final',onPress:()=>void form.submit(async()=>{await authenticateDevice('Restore financial backup');await restoreBackup(db,backup);setBackup(null);setMessage('Backup restored.');security.reload();})}])}>Restore Backup</Button>
+        <Button variant="danger" isDisabled={form.busy} onPress={()=>showPopUp('Replace All Data','Current data in this app will be replaced. Keep a backup first.',[{text:'Cancel',style:'cancel'},{text:'Restore',style: 'final',onPress:()=>void form.submit(async()=>{await authenticateDevice('Restore financial backup');await restoreBackup(db,backup);setBackup(null);setMessage('Backup restored.');security.reload();})}])}>Restore Backup</Button>
       </>}
     </Card.Body></Card>
     {!!form.error&&<Alert status="danger"><Alert.Indicator/><Alert.Content><Alert.Description>{form.error}</Alert.Description></Alert.Content></Alert>}

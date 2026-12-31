@@ -72,6 +72,8 @@ export interface Invoice {
   short_pay_approved_at?: string | null
   short_pay_amount?: MinorUnits | null
   service_ids: readonly string[]
+  /** JSON list of the quotation payment stages it bills, read with `invoiceStages`. */
+  quote_stages?: string | null
 }
 
 export interface Payment {
@@ -103,6 +105,11 @@ export interface Expense {
   currency: Currency
   personal: MinorUnits
   business: MinorUnits
+  /** Money that came in without an invoice and counts as income, such as interest. */
+  income?: MinorUnits
+  /** Paid for, or received from, someone else. It moves the account, but is neither spending nor income. */
+  for_others?: MinorUnits
+  from_others?: MinorUnits
 }
 
 /** An amount per currency. Currencies are never added together. */

@@ -26,6 +26,12 @@ export function requireFound<Row>(row: Row | null, entity: string, id: string): 
   return row
 }
 
+/** A real calendar day, as YYYY-MM-DD. */
+export function isDay(text: string) {
+  const date = new Date(text + 'T00:00:00Z')
+  return /^\d{4}-\d{2}-\d{2}$/.test(text) && Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === text
+}
+
 type RecordReferences = ReadonlyArray<readonly [table: string, column: string]>
 
 function deletableCondition(table: string, references: RecordReferences) {

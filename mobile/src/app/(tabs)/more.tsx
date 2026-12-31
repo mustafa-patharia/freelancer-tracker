@@ -1,14 +1,16 @@
 import { router } from 'expo-router';
 import { Separator } from 'heroui-native';
 import { ListGroup } from '../../components/surfaces';
-import { ScrollView, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useTabBarSpace } from '../../components/TabBarFade';
+import { View } from 'react-native';
+import { TabPage } from '../../components/TabPage';
 import { IconCircle } from '../../components/IconCircle';
+import { useBackgroundVersion } from '../../lib/live';
+import { useModules } from '../../lib/modules';
 
 const entries = [
   {path:'/ask',label:'Ask AI',icon:'chat',tone:'lime'},
   {path:'/customers',label:'Customers',icon:'customers',tone:'violet'},
+  {path:'/people',label:'People',icon:'person',tone:'violet'},
   {path:'/banks',label:'Payment Methods',icon:'money',tone:'neutral'},
   {path:'/bills',label:'Vendor Bills',icon:'invoice',tone:'orange'},
   {path:'/reports',label:'Reports',icon:'invoice',tone:'neutral'},
@@ -16,14 +18,12 @@ const entries = [
 ] as const;
 
 export default function MoreScreen(){
-  const tabBarSpace=useTabBarSpace();
-  return <SafeAreaView edges={['top']} style={{flex:1}}>
-    <ScrollView contentContainerClassName="px-5 pt-5 gap-4" contentContainerStyle={{paddingBottom:tabBarSpace}}>
-      <Text accessibilityRole="header" className="text-foreground font-display text-[34px]">More</Text>
-      <ListGroup>{entries.map((entry,index)=><View key={entry.path}>{index>0&&<Separator className="ml-16 mr-4"/>}<ListGroup.Item onPress={()=>router.push(entry.path)} className="min-h-16">
+  useBackgroundVersion();
+  const modules=useModules(),shown=entries.filter(({path})=>(path!=='/people'||modules.people)&&(path!=='/bills'||modules.bills));
+  return <TabPage title="More">
+      <ListGroup>{shown.map((entry,index)=><View key={entry.path}>{index>0&&<Separator className="ml-18 mr-4"/>}<ListGroup.Item onPress={()=>router.push(entry.path)} className="min-h-16">
         <ListGroup.ItemPrefix><IconCircle icon={entry.icon} tone={entry.tone}/></ListGroup.ItemPrefix>
         <ListGroup.ItemContent><ListGroup.ItemTitle>{entry.label}</ListGroup.ItemTitle></ListGroup.ItemContent><ListGroup.ItemSuffix/>
       </ListGroup.Item></View>)}</ListGroup>
-    </ScrollView>
-  </SafeAreaView>;
+  </TabPage>;
 }

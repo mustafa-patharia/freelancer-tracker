@@ -1,0 +1,15 @@
+%% title: Money flow
+flowchart LR
+  project["i:briefcase <b>Project</b><br/><span class='s'>Quote or hourly</span>"]:::lav
+  service["i:repeat <b>Service</b><br/><span class='s'>Retainer and hours</span>"]:::lav
+  billable["i:receipt <b>Billable expense</b><br/><span class='s'>With markup</span>"]:::peach
+  invoice["i:file-text <b>Invoice</b><br/><span class='s'>Eight currencies</span>"]:::sky
+  payment["i:hand-coins <b>Payment</b><br/><span class='s'>Full or partial</span>"]:::mint
+  account[("i:landmark <b>Account</b><br/><span class='s'>Bank or cash</span>")]:::mint
+  spending["i:shopping-bag <b>Spending</b><br/><span class='s'>Expenses, vendor bills</span>"]:::peach
+  project --> invoice
+  service --> invoice
+  billable --> invoice
+  invoice --> payment
+  payment --> account
+  account --> spending

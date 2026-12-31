@@ -13,6 +13,10 @@ import { applyMigration010 } from './010_payment_receipts'
 import { applyMigration011 } from './011_cash_and_split_payments'
 import { applyMigration012, installSyncTriggers } from './012_sync_queue'
 import { applyMigration014 } from './014_expense_categories'
+import { applyMigration016 } from './016_expense_links'
+import { applyMigration015 } from './015_people_money_in'
+import { applyMigration017 } from './017_customer_logos'
+import { applyMigration018 } from './018_quotations'
 
 export interface Migration {
   version: number
@@ -56,6 +60,10 @@ export const MIGRATIONS: readonly Migration[] = [
   // The triggers hold their own copy of PHONE_SETTINGS, so a new phone-only setting needs them written again.
   { version: 13, name: '013_phone_appearance', apply: installSyncTriggers },
   { version: 14, name: '014_expense_categories', apply: applyMigration014 },
+  { version: 15, name: '015_people_money_in', apply: applyMigration015, rebuildsTables: true },
+  { version: 16, name: '016_expense_links', apply: applyMigration016 },
+  { version: 17, name: '017_customer_logos', apply: applyMigration017 },
+  { version: 18, name: '018_quotations', apply: applyMigration018 },
 ]
 
 export async function runMigrations(db: DbClient): Promise<number[]> {

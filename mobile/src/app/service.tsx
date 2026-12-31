@@ -24,7 +24,7 @@ export default function ServiceScreen() {
     {key:'period',label:'Billing Period',options:['Weekly','Monthly','One-off'].map(value=>({value,label:value}))},
   ] as const;
   const fields=[['reserved','Reserved Hours'],['manual','Manual Hours (if no time logs)'],['rate','Hourly Rate'],['extra','Extra Hourly Rate'],['fee','Fixed Fee (optional)'],['notes','Notes']] as const;
-  return <FormScroll className="flex-1 bg-background" contentContainerClassName="px-5 pt-4 gap-4 pb-8">
+  return <FormScroll className="flex-1 bg-background" contentContainerClassName="px-4 pt-4 gap-4 pb-8">
     <Stack.Screen options={{title:row?'Edit Service':'New Service'}}/>
     <Card><Card.Body className="gap-4">
       <TextField isRequired><Label>Description</Label><Input value={values.description} onChangeText={v=>change('description',v)}/></TextField>

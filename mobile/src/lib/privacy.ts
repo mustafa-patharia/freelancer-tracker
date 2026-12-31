@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { formatMoney, HIDDEN_AMOUNT, hideMoney } from '../../../src/domain';
+import { formatMoney, hideMoney } from '../../../src/domain';
 
 /** Set to '0' to start with amounts showing. Anything else, including never set, hides them. */
 export const HIDE_AMOUNTS_KEY = 'hide_amounts';
@@ -23,11 +23,5 @@ export function hideAmountsOnLeave() { if (hideOnOpen) setAmountsHidden(true); }
 
 export function useAmountsHidden() { return useSyncExternalStore(subscribe, () => hidden); }
 
-/** Formats an amount for a screen that only shows it. Forms and invoice documents use `formatMoney`, which never hides. */
+/** Formats amounts on the Dashboard and payment method screens. */
 export function useMoney(): typeof formatMoney { return useAmountsHidden() ? hideMoney : formatMoney; }
-
-const DATES = String.raw`\d{4}-\d{2}(?:-\d{2})?|(?:\d{1,2} )?(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*(?: (?:19|20)\d{2})?(?![\d,.]*\d)`;
-/** Covers the figures in a written answer while amounts are hidden. Dates and percentages stay readable. */
-export function hideFigures(text: string) {
-  return text.replace(new RegExp(String.raw`${DATES}|\d(?:[\d,.]*\d)?(?:\s?%)?`, 'g'), part => /^\d[\d,.]*$/.test(part) ? HIDDEN_AMOUNT : part);
-}

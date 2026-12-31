@@ -1,0 +1,21 @@
+%% title: Architecture
+flowchart TB
+  screens["i:smartphone <b>mobile</b><br/><span class='s'>Screens and components</span>"]:::sky
+  subgraph core["src"]
+    domain["i:calculator <b>domain</b><br/><span class='s'>Money and calculations</span>"]:::lav
+    pdf["i:file-text <b>pdf</b><br/><span class='s'>Invoice template</span>"]:::lav
+    data["i:layers <b>data</b><br/><span class='s'>Repositories, import, sync</span>"]:::lav
+  end
+  db[("i:database <b>SQLite</b><br/><span class='s'>On the phone</span>")]:::mint
+  subgraph online["Optional services"]
+    supabase["i:cloud <b>Supabase</b><br/><span class='s'>Online Sync</span>"]:::ext
+    ai["i:message-circle <b>AI</b><br/><span class='s'>Five providers</span>"]:::ext
+    rates["i:arrow-left-right <b>Exchange rates</b><br/><span class='s'>Daily</span>"]:::ext
+  end
+  screens --> domain
+  screens --> pdf
+  screens --> data
+  data --> db
+  data -.-> supabase
+  data -.-> ai
+  data -.-> rates

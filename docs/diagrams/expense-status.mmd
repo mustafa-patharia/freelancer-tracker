@@ -1,0 +1,18 @@
+%% title: Expense status
+flowchart LR
+  expense(["i:receipt <b>Expense</b>"]):::sky
+  paid["i:check <b>Paid</b>"]:::mint
+  unbilled["i:clock <b>Unbilled</b>"]:::peach
+  invoiced["i:file-text <b>Invoiced</b>"]:::peach
+  reimbursed["i:badge-check <b>Reimbursed</b>"]:::mint
+  recoverable["i:user-minus <b>Recoverable</b>"]:::lav
+  payable["i:user-plus <b>Payable</b>"]:::lav
+  settled["i:handshake <b>Settled</b>"]:::mint
+  expense -- "Own cost" --> paid
+  expense -- "Customer cost" --> unbilled
+  unbilled -- "Invoice" --> invoiced
+  invoiced -- "Payment" --> reimbursed
+  expense -- "Paid for a person" --> recoverable
+  expense -- "Paid by a person" --> payable
+  recoverable -- "Repayment" --> settled
+  payable -- "Settlement" --> settled

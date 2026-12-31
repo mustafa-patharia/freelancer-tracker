@@ -1,12 +1,16 @@
 import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from './Text';
 import { Button, Dialog, Label, LinkButton, PressableFeedback, useThemeColor } from 'heroui-native';
 import { SvgXml } from 'react-native-svg';
+import { useCSSVariable } from 'uniwind';
 import { monthDays, monthKey } from '../lib/calendar';
 import { today } from '../lib/form';
 import { icons } from '../lib/icons';
 import { withoutKeyboard } from '../lib/keyboard';
+import { ON_INK, ROW_CLASS } from './Dropdown';
 import { Panel } from './Panel';
+import { RowIcon } from './RowEnd';
 
 type Props = {
   label: string;
@@ -18,6 +22,7 @@ type Props = {
   monthOnly?: boolean;
   /** Nothing after today can be chosen. */
   past?: boolean;
+  look?: 'field' | 'row' | 'compact';
 };
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -27,21 +32,30 @@ const inWords = (value: string, options: Intl.DateTimeFormatOptions) => {
   return new Date(year, month - 1, day, 12).toLocaleDateString('en-GB', options);
 };
 
-export default function DateField({ label, value, onChange, optional, disabled, monthOnly = false, past }: Props) {
-  const ink = String(useThemeColor('foreground')), [open, setOpen] = useState(false);
+export default function DateField({ label, value, onChange, optional, disabled, monthOnly = false, past, look = 'field' }: Props) {
+  const onInk = String(useCSSVariable('--color-snow-500')), [open, setOpen] = useState(false);
   const display = value ? inWords(value, monthOnly ? { month: 'long', year: 'numeric' } : { day: 'numeric', month: 'short', year: 'numeric' }) : monthOnly ? 'Select Month' : 'Select Date';
+  const panel = <Panel open={open} onOpenChange={setOpen}>
+    <Calendar label={label} value={value} monthOnly={monthOnly} last={past ? today() : undefined} onPick={next => { setOpen(false); onChange(next); }}/>
+  </Panel>;
+  if (look !== 'field') return <View>
+    <PressableFeedback accessibilityRole="button" accessibilityLabel={`${label}, ${display}`} isDisabled={disabled} onPress={() => withoutKeyboard(() => setOpen(true))} className={look === 'row' ? ROW_CLASS : ON_INK}>
+      {look === 'row' && <Text className="font-normal text-base text-muted">{label}</Text>}
+      <Text className={'font-medium text-base ' + (look === 'row' ? 'flex-1 text-right text-foreground' : 'text-snow-500')}>{look === 'compact' && value.slice(0, 4) === today().slice(0, 4) ? inWords(value, { month: 'long' }) : display}</Text>
+      {look === 'row' ? <RowIcon name="calendar"/> : <SvgXml xml={icons['chevron-down'].replace(/black/g, onInk)} width={16} height={16}/>}
+    </PressableFeedback>
+    {panel}
+  </View>;
   return <View className="gap-2 self-stretch">
     <View className="flex-row items-center justify-between">
       <Label>{label}</Label>
-      {optional && !!value && !disabled && <LinkButton size="sm" hitSlop={8} onPress={() => onChange('')}><LinkButton.Label className="text-muted">Clear</LinkButton.Label></LinkButton>}
+      {optional && !!value && !disabled && <LinkButton size="sm" className="-my-3 min-w-11 justify-end" hitSlop={8} onPress={() => onChange('')}><LinkButton.Label className="text-muted">Clear</LinkButton.Label></LinkButton>}
     </View>
-    <Button isDisabled={disabled} variant="outline" accessibilityLabel={`${label}, ${display}`} onPress={() => withoutKeyboard(() => setOpen(true))} className="w-full h-12 justify-between rounded-field bg-field border-field-border px-3">
+    {/* The closed panel is an empty view, which would add a gap of its own. */}
+    <View><Button isDisabled={disabled} variant="outline" accessibilityLabel={`${label}, ${display}`} onPress={() => withoutKeyboard(() => setOpen(true))} className="w-full h-12 justify-between rounded-field bg-field border-field-border">
       <Button.Label className={value ? 'text-foreground font-normal' : 'text-muted font-normal'}>{display}</Button.Label>
-      <SvgXml xml={icons.calendar.replace(/black/g, ink)} width={20} height={20}/>
-    </Button>
-    <Panel open={open} onOpenChange={setOpen}>
-      <Calendar label={label} value={value} monthOnly={monthOnly} last={past ? today() : undefined} onPick={next => { setOpen(false); onChange(next); }}/>
-    </Panel>
+      <RowIcon name="calendar"/>
+    </Button>{panel}</View>
   </View>;
 }
 
@@ -77,7 +91,7 @@ function Calendar({ label, value, monthOnly, last, onPick }: { label: string; va
     </View> : <View>
       <View className="flex-row pb-1">{WEEKDAYS.map(name => <Text key={name} className="flex-1 text-center font-medium text-xs text-muted">{name}</Text>)}</View>
       {/* Always six weeks tall, so the panel does not jump from month to month. */}
-      <View className="flex-row flex-wrap content-start" style={{ height: 6 * 46 }}>
+      <View className="flex-row flex-wrap content-start" style={{ height: 6 * 48 }}>
         {monthDays(shown).map((day, index) => day
           ? <Choice key={day} width={`${100 / 7}%`} shape="size-11" label={inWords(day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} on={day === value} current={day === now} off={!!last && day > last} onPress={() => onPick(day)}>{String(Number(day.slice(8)))}</Choice>
           : <View key={`empty ${index}`} style={{ width: `${100 / 7}%` }}/>)}
@@ -88,7 +102,7 @@ function Calendar({ label, value, monthOnly, last, onPick }: { label: string; va
 
 /** The chosen one is gunmetal, and today is lime. */
 function Choice({ children, width, shape, label, on, current, off, onPress }: { children: string; width: `${number}%`; shape: string; label: string; on: boolean; current: boolean; off: boolean; onPress: () => void }) {
-  return <View style={{ width }} className="items-center h-[46px] justify-center">
+  return <View style={{ width }} className="items-center h-12 justify-center">
     <PressableFeedback accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: on, disabled: off }} isDisabled={off} onPress={onPress}
       className={`${shape} items-center justify-center rounded-full ${on ? 'bg-accent' : current ? 'bg-tint-lime' : ''}`}>
       <Text className={`text-base ${on ? 'font-semibold text-accent-foreground' : current ? 'font-semibold text-on-lime' : off ? 'font-normal text-muted opacity-50' : 'font-normal text-foreground'}`}>{children}</Text>

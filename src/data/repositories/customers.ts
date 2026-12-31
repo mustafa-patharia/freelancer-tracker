@@ -39,8 +39,8 @@ export function createCustomersRepository(db: DbClient) {
     db.execute(
       `INSERT INTO customers (
         id, code, client_name, billing_name, billing_address, billing_email,
-        tax_id, mobile, website, default_payer, created_at, updated_at, deleted_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+        tax_id, mobile, website, default_payer, logo_uri, created_at, updated_at, deleted_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
       [
         id,
         code,
@@ -52,6 +52,7 @@ export function createCustomersRepository(db: DbClient) {
         input.mobile ?? null,
         input.website ?? null,
         input.default_payer ?? null,
+        input.logo_uri ?? null,
         now,
         now,
       ],
@@ -78,6 +79,7 @@ export function createCustomersRepository(db: DbClient) {
         mobile = ?,
         website = ?,
         default_payer = ?,
+        logo_uri = ?,
         updated_at = ?
       WHERE id = ? AND deleted_at IS NULL`,
       [
@@ -89,6 +91,7 @@ export function createCustomersRepository(db: DbClient) {
         patch.mobile !== undefined ? patch.mobile : existing.mobile,
         patch.website !== undefined ? patch.website : existing.website,
         patch.default_payer !== undefined ? patch.default_payer : existing.default_payer,
+        patch.logo_uri !== undefined ? patch.logo_uri : existing.logo_uri,
         now,
         id,
       ],

@@ -29,16 +29,20 @@ export function transferReceipt(sent: MinorUnits, rate: number): MinorUnits {
   return amount
 }
 
-/** Received payments include reversal rows, not Pending; transfers are never income or expenses. */
+/** Received payments include reversal rows, not Pending; transfers, and money between you and someone else, are never income or expenses. */
 export function bankLedger(bank: LedgerBank, payments: readonly CalculatedPayment[],
   expenses: readonly LedgerExpense[], transfers: readonly LedgerTransfer[]) {
   const received = payments.filter(p => p.bank_account_id === bank.id && p.status === 'Received')
     .reduce((sum, p) => sum + p.amount, 0)
-  const spent = expenses.filter(e => e.bank_account_id === bank.id)
-    .reduce((sum, e) => sum + e.personal + e.business, 0)
+  const own = expenses.filter(e => e.bank_account_id === bank.id)
+  const spent = own.reduce((sum, e) => sum + e.personal + e.business, 0)
+  const income = own.reduce((sum, e) => sum + (e.income ?? 0), 0)
+  const for_others = own.reduce((sum, e) => sum + (e.for_others ?? 0), 0)
+  const from_others = own.reduce((sum, e) => sum + (e.from_others ?? 0), 0)
   const incoming = transfers.filter(t => t.to_bank_id === bank.id).reduce((sum, t) => sum + t.received_amount, 0)
   const outgoing = transfers.filter(t => t.from_bank_id === bank.id).reduce((sum, t) => sum + t.sent_amount, 0)
-  return { received, spent, incoming, outgoing, balance: bank.opening_balance + received - spent + incoming - outgoing }
+  return { received, income, spent, for_others, from_others, incoming, outgoing,
+    balance: bank.opening_balance + received + income - spent + from_others - for_others + incoming - outgoing }
 }
 
 /** What an account would be short of after `out` more leaves it. A change that takes nothing more out is never short, even in an account already below zero. */
@@ -54,7 +58,7 @@ export function accountReport(banks: readonly LedgerBank[], payments: readonly C
   expenses: readonly LedgerExpense[], transfers: readonly LedgerTransfer[]) {
   const ids = new Set(banks.map(bank => bank.id)), opening = banks.reduce((sum, bank) => sum + bank.opening_balance, 0)
   if (new Set(banks.map(bank => bank.currency)).size > 1) throw new Error('Accounts in different currencies cannot be added together.')
-  const empty = () => ({ received: 0, business: 0, personal: 0, incoming: 0, outgoing: 0 })
+  const empty = () => ({ received: 0, income: 0, business: 0, personal: 0, from_others: 0, for_others: 0, incoming: 0, outgoing: 0 })
   type Movement = ReturnType<typeof empty>
   const byMonth = new Map<string, Movement>(), total = empty()
   // An old record may lack its date. The money is in the balance, but in no month.
@@ -69,18 +73,19 @@ export function accountReport(banks: readonly LedgerBank[], payments: readonly C
     if (row.date_received) add(row.date_received.slice(0, 7), { received: row.amount })
     else undated += row.amount
   }
-  for (const row of expenses) if (row.bank_account_id && ids.has(row.bank_account_id)) add(row.month, { business: row.business, personal: row.personal })
+  for (const row of expenses) if (row.bank_account_id && ids.has(row.bank_account_id)) add(row.month, { business: row.business, personal: row.personal,
+    income: row.income ?? 0, from_others: row.from_others ?? 0, for_others: row.for_others ?? 0 })
   for (const row of transfers) {
     const month = row.transfer_date.slice(0, 7), into = ids.has(row.to_bank_id), from = ids.has(row.from_bank_id)
     if (into && !from) add(month, { incoming: row.received_amount })
     if (from && !into) add(month, { outgoing: row.sent_amount })
   }
-  const change = (row: Movement) => row.received + row.incoming - row.business - row.personal - row.outgoing
+  const change = (row: Movement) => row.received + row.income - row.business - row.personal + row.from_others - row.for_others + row.incoming - row.outgoing
   total.received += undated
   let closing = opening + undated
   const months = [...byMonth].sort(([a], [b]) => a.localeCompare(b)).map(([month, row]) => {
     closing += change(row)
     return { month, ...row, change: change(row), closing }
-  }).filter(({ received, business, personal, incoming, outgoing }) => received || business || personal || incoming || outgoing)
+  }).filter(row => Object.keys(empty()).some(key => row[key as keyof Movement]))
   return { opening, ...total, balance: closing, months }
 }

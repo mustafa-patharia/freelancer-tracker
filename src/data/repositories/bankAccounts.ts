@@ -4,7 +4,7 @@ import type { BankAccountRow, CreateBankAccountInput } from '../types'
 import { canSoftDeleteById, queryAll, queryOne, requireFound, softDeleteById } from './base'
 import { getLegacyOpeningBalance, openingSavingsKey } from './settings'
 
-const REFERENCES = [['invoices', 'pay_to_bank_id'], ['payments', 'bank_account_id'], ['expenses', 'bank_account_id'], ['bill_payments', 'bank_account_id'], ['expense_items', 'bank_account_id'], ['bank_transfers', 'from_bank_id'], ['bank_transfers', 'to_bank_id']] as const
+const REFERENCES = [['invoices', 'pay_to_bank_id'], ['payments', 'bank_account_id'], ['expenses', 'bank_account_id'], ['bill_payments', 'bank_account_id'], ['expense_items', 'bank_account_id'], ['bank_transfers', 'from_bank_id'], ['bank_transfers', 'to_bank_id'], ['money_in', 'bank_account_id'], ['account_checks', 'bank_account_id']] as const
 
 /** A bank account needs a holder and a bank; cash only needs a name, which stands in for both. */
 function names(kind: BankAccountRow['kind'], holderInput: string, nameInput: string) {

@@ -9,11 +9,15 @@ import { createExpensesRepository } from './expenses'
 import { createFxRatesRepository } from './fxRates'
 import { createInvoicesRepository } from './invoices'
 import { createPaymentsRepository } from './payments'
-import { createPaymentReceiptsRepository } from './paymentReceipts'
+import { createExpenseReceiptsRepository, createPaymentReceiptsRepository } from './paymentReceipts'
 import { createProjectsRepository } from './projects'
+import { createQuotationsRepository } from './quotations'
 import { createServicesRepository } from './services'
 import { createServiceTimeLogsRepository } from './serviceTimeLogs'
 import { createSettingsRepository } from './settings'
+import { createPeopleRepository } from './people'
+import { createMoneyInRepository } from './moneyIn'
+import { createAccountChecksRepository } from './accountChecks'
 
 export { createSettingsRepository, getHomeCurrency, HOME_CURRENCY_KEY, openingSavingsKey, getLegacyOpeningBalance, listLegacyOpeningBalances } from './settings'
 export { createCategoriesRepository } from './categories'
@@ -42,13 +46,18 @@ export function createRepositories(db: DbClient) {
     payables: createPayablesRepository(db),
     expenseItems: createExpenseItemsRepository(db),
     projects: createProjectsRepository(db),
+    quotations: createQuotationsRepository(db),
     services: createServicesRepository(db),
     serviceTimeLogs: createServiceTimeLogsRepository(db),
     invoices: createInvoicesRepository(db),
     payments: createPaymentsRepository(db),
+    expenseReceipts: createExpenseReceiptsRepository(db),
     paymentReceipts: createPaymentReceiptsRepository(db),
     expenses: createExpensesRepository(db),
     fxRates: createFxRatesRepository(db),
+    people: createPeopleRepository(db),
+    moneyIn: createMoneyInRepository(db),
+    accountChecks: createAccountChecksRepository(db),
   }
 }
 
