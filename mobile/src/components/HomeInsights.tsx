@@ -50,10 +50,10 @@ export function WorkInsights({active,completed,pipeline,paid,open,loggedHours,re
   const invoiceCount=paid+open,modules=useModules();
   const progress=invoiceCount?Math.round(paid/invoiceCount*100):0;
   return <>
-    <View className="flex-row gap-4">
+    {modules.projects && <View className="flex-row gap-4">
       <CardButton outerClassName="flex-1" className="flex-1 bg-surface p-4" hint="Opens Projects" onPress={()=>openList('Projects')}><Card.Body className="flex-1 gap-2"><Text className="font-medium text-foreground">Active Projects</Text><Text className="font-display text-foreground text-3xl">{active}</Text><Text className="font-normal text-foreground text-xs">{completed} completed</Text></Card.Body></CardButton>
       <CardButton outerClassName="flex-1" className="flex-1 bg-tint-violet p-4" hint="Opens Projects" onPress={()=>openList('Projects')}><Card.Body className="flex-1 gap-2"><Text className="font-medium text-on-violet">Project Pipeline</Text><Text className="font-display text-on-violet text-3xl">{pipeline}</Text><Text className="font-normal text-on-violet text-xs">In discussion or quoted</Text></Card.Body></CardButton>
-    </View>
+    </View>}
     <CardButton className="p-4 gap-3" hint="Opens Invoices" onPress={()=>openList('Invoices')}>
       <Card.Header className="flex-row items-center gap-2"><Card.Title className="font-display">Invoice Collection</Card.Title>{invoiceCount>0&&<Chip variant="soft" color="success">{progress}% paid</Chip>}</Card.Header>
       <Card.Body className="flex-row items-center gap-4">

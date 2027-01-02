@@ -41,7 +41,7 @@ test('one invoice paid by bank and cash, then moved, spent and reversed, reconci
     expect(owed()).toBe(0)
     expect(invoiceDocument(content())).toMatchObject({ title: 'Payment Receipt', payments: [{ method: 'Example Bank' }, { method: 'Cash' }], payTo: null })
     expect(invoicePdf(content()).html).toContain('Payments Received')
-    await expect(pay(cash.id, 1, '2026-12-03')).rejects.toThrow('already paid in full')
+    await expect(r.payments.create({ invoice_id: invoice.id, bank_account_id: cash.id, amount: 1, status: 'Pending' })).rejects.toThrow('already paid in full')
 
     r.bankTransfers.create({ from_bank_id: bank.id, to_bank_id: cash.id, sent_amount: 10_000, exchange_rate: 1, rate_source: 'manual', transfer_date: '2026-12-04' })
     r.expenseItems.create({ expense_date: '2026-12-05', description: 'Taxi', bank_account_id: cash.id, amount: 2_500, kind: 'freelance', project_id: null, cost_treatment: null, project_amount: null })

@@ -1,0 +1,14 @@
+%% title: SYMBI setup and modules
+flowchart TB
+  profile["i:user <b>How you work</b><br/><span class='s'>Business type · goods, services or both · team size</span>"]:::grey
+  suggest["i:sparkles <b>Suggested modules</b><br/><span class='s'>Service work, supply, or a mix</span>"]:::lav
+  review["i:sliders-horizontal <b>Your tools</b><br/><span class='s'>Keep, add or hide each module</span>"]:::sky
+  core["i:wallet <b>Always available</b><br/><span class='s'>Customers · invoices · payments · accounts</span>"]:::mint
+  service["i:briefcase <b>Service work</b><br/><span class='s'>Projects · quotations · recurring services and time</span>"]:::sky
+  trade["i:package <b>Trade</b><br/><span class='s'>Item catalog · inventory · purchase orders · sales orders</span>"]:::sky
+  spend["i:receipt <b>Spending</b><br/><span class='s'>Expenses · vendor bills · people</span>"]:::sky
+  profile --> suggest --> review
+  review --> core
+  review --> service
+  review --> trade
+  review --> spend

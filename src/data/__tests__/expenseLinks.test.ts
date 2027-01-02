@@ -13,6 +13,7 @@ import { importTables, readWorkbook } from '../import'
 import { readBankActivity } from '../repositories/bankActivity'
 import { listCashExpenses } from '../repositories/cashExpenses'
 import { readMoneyJournal } from '../repositories/moneyJournal'
+import { withoutTaxColumns } from './oldBackup'
 import { createBunSqliteDriver } from './bunSqliteDriver'
 
 let db: DbClient, r: ReturnType<typeof createRepositories>
@@ -164,6 +165,10 @@ test('migration and backup restore carry version 15 data forward and queue the s
   delete backup.tables.expense_receipts
   delete backup.tables.quotations
   for (const row of backup.tables.invoices!) delete row.quote_stages
+  for (const row of backup.tables.invoices!) { delete row.line_items; delete row.sales_order_id }
+  for (const row of backup.tables.vendor_bills!) delete row.purchase_order_id
+  withoutTaxColumns(backup.tables)
+  for (const row of backup.tables.payments!) { delete row.bonus_amount; delete row.extra_payment_note }
   for (const row of backup.tables.expense_items!) delete row.billed_amount
   for (const row of backup.tables.money_in!) delete row.expense_id
   const old = openDatabase(':memory:')
@@ -171,7 +176,7 @@ test('migration and backup restore carry version 15 data forward and queue the s
     old.execute('PRAGMA foreign_keys = OFF')
     for (const migration of MIGRATIONS.filter(step => step.version < 16)) migration.apply(old)
     old.execute('PRAGMA foreign_keys = ON')
-    for (const table of BACKUP_TABLES.filter(table => table !== 'expense_receipts' && table !== 'quotations')) {
+    for (const table of BACKUP_TABLES.filter(table => !['expense_receipts', 'quotations', 'catalog_items', 'trade_orders', 'stock_adjustments'].includes(table))) {
       for (const row of backup.tables[table]!) {
         const columns = Object.keys(row)
         old.execute(`INSERT OR REPLACE INTO ${table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`, Object.values(row))

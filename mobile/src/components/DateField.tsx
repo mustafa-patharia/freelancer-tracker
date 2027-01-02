@@ -11,6 +11,7 @@ import { withoutKeyboard } from '../lib/keyboard';
 import { ON_INK, ROW_CLASS } from './Dropdown';
 import { Panel } from './Panel';
 import { RowIcon } from './RowEnd';
+import { PillFeedback } from './SelectionPills';
 
 type Props = {
   label: string;
@@ -38,14 +39,17 @@ export default function DateField({ label, value, onChange, optional, disabled, 
   const panel = <Panel open={open} onOpenChange={setOpen}>
     <Calendar label={label} value={value} monthOnly={monthOnly} last={past ? today() : undefined} onPick={next => { setOpen(false); onChange(next); }}/>
   </Panel>;
-  if (look !== 'field') return <View>
-    <PressableFeedback accessibilityRole="button" accessibilityLabel={`${label}, ${display}`} isDisabled={disabled} onPress={() => withoutKeyboard(() => setOpen(true))} className={look === 'row' ? ROW_CLASS : ON_INK}>
+  if (look !== 'field') {
+    const trigger = <PressableFeedback accessibilityRole="button" accessibilityLabel={`${label}, ${display}`} isDisabled={disabled} onPress={() => withoutKeyboard(() => setOpen(true))} className={look === 'row' ? ROW_CLASS : ON_INK}>
       {look === 'row' && <Text className="font-normal text-base text-muted">{label}</Text>}
       <Text className={'font-medium text-base ' + (look === 'row' ? 'flex-1 text-right text-foreground' : 'text-snow-500')}>{look === 'compact' && value.slice(0, 4) === today().slice(0, 4) ? inWords(value, { month: 'long' }) : display}</Text>
       {look === 'row' ? <RowIcon name="calendar"/> : <SvgXml xml={icons['chevron-down'].replace(/black/g, onInk)} width={16} height={16}/>}
-    </PressableFeedback>
-    {panel}
-  </View>;
+    </PressableFeedback>;
+    return <View>
+      {look === 'compact' ? <PillFeedback value={value}>{trigger}</PillFeedback> : trigger}
+      {panel}
+    </View>;
+  }
   return <View className="gap-2 self-stretch">
     <View className="flex-row items-center justify-between">
       <Label>{label}</Label>

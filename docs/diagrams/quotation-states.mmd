@@ -1,0 +1,22 @@
+%% title: Quotation status transitions
+stateDiagram-v2
+  direction TB
+  state "i:pencil <b>Draft</b>" as draft
+  state "i:send <b>Sent</b>" as sent
+  state "i:circle-check <b>Approved</b>" as approved
+  state "i:circle-x <b>Declined</b>" as declined
+  state "i:calendar-x <b>Expired</b><br/><span class='s'>Display state while Sent</span>" as expired
+  [*] --> draft
+  draft --> sent: Share quote
+  sent --> approved: Approve
+  draft --> approved: Approve directly
+  sent --> expired: Validity ends
+  sent --> declined: Decline
+  declined --> draft: Reopen
+  approved --> sent: Undo after sending
+  sent --> draft: Back to draft
+  class draft grey
+  class sent yellow
+  class approved mint
+  class declined peach
+  class expired yellow

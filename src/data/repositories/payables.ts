@@ -1,7 +1,7 @@
-import { CURRENCIES } from '../../domain'
+import { CURRENCIES, purchaseGstValues } from '../../domain'
 import type { DbClient, DbExecutor } from '../db'
 import { nowIsoUtc, uuidV7 } from '../ids'
-import type { BankAccountRow, BillPaymentRow, CreateBillPaymentInput, CreateVendorBillInput, VendorBillRow } from '../types'
+import type { BankAccountRow, BillPaymentRow, CreateBillPaymentInput, CreateVendorBillInput, PurchaseGst, TradeOrderRow, VendorBillRow } from '../types'
 import { queryAll, queryOne, requireFound, softDeleteById } from './base'
 
 function validDate(date: string) {
@@ -23,16 +23,30 @@ function localToday() {
 
 export function createPayablesRepository(db: DbClient) {
   const list = () => queryAll<VendorBillRow>(db, 'SELECT * FROM vendor_bills WHERE deleted_at IS NULL ORDER BY bill_date DESC, created_at DESC')
+  const listByOrder = (id: string) => queryAll<VendorBillRow>(db, 'SELECT * FROM vendor_bills WHERE purchase_order_id = ? AND deleted_at IS NULL ORDER BY bill_date DESC, created_at DESC', [id])
   const listPayments = () => queryAll<BillPaymentRow>(db, 'SELECT * FROM bill_payments WHERE deleted_at IS NULL ORDER BY payment_date DESC')
   function create(input: CreateVendorBillInput) {
     if (!input.vendor.trim() || !input.description.trim()) throw new Error('Vendor and description are required.')
     if (!validDate(input.bill_date) || (input.due_date && (!validDate(input.due_date) || input.due_date < input.bill_date))) throw new Error('Enter valid bill and due dates.')
     if (!CURRENCIES.includes(input.currency) || !Number.isSafeInteger(input.amount) || input.amount <= 0) throw new Error('Enter a valid bill amount and currency.')
     if (input.kind !== 'business' && input.kind !== 'personal') throw new Error('Choose an expense type.')
+    if (input.purchase_order_id) {
+      const order = queryOne<Pick<TradeOrderRow, 'kind' | 'status' | 'supplier' | 'currency'>>(db,
+        'SELECT kind, status, supplier, currency FROM trade_orders WHERE id = ? AND deleted_at IS NULL', [input.purchase_order_id])
+      if (!order || order.kind !== 'purchase' || !['Confirmed', 'Completed'].includes(order.status)) throw new Error('Choose a confirmed purchase order.')
+      if (input.kind !== 'business' || input.vendor.trim() !== order.supplier || input.currency !== order.currency) throw new Error('Use the supplier and currency from the purchase order.')
+    }
+    const gst = purchaseGstValues(input, input.amount)
     const id = uuidV7(), now = nowIsoUtc()
-    db.execute(`INSERT INTO vendor_bills (id, vendor, description, bill_date, due_date, currency, amount, kind, created_at, updated_at, deleted_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`, [id, input.vendor.trim(), input.description.trim(), input.bill_date,
-      input.due_date, input.currency, input.amount, input.kind, now, now])
+    db.execute(`INSERT INTO vendor_bills (id, vendor, description, bill_date, due_date, currency, amount, kind, purchase_order_id, gst_amount, vendor_gstin, created_at, updated_at, deleted_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`, [id, input.vendor.trim(), input.description.trim(), input.bill_date,
+      input.due_date, input.currency, input.amount, input.kind, input.purchase_order_id || null, gst.gst_amount, gst.vendor_gstin, now, now])
+    return requireFound(billById(db, id), 'Bill', id)
+  }
+  /** GST is part of the bill's amount, so it can be filled in later without changing what is owed. */
+  function setGst(id: string, input: PurchaseGst) {
+    const bill = requireFound(billById(db, id), 'Bill', id), gst = purchaseGstValues(input, bill.amount)
+    db.execute('UPDATE vendor_bills SET gst_amount = ?, vendor_gstin = ?, updated_at = ? WHERE id = ?', [gst.gst_amount, gst.vendor_gstin, nowIsoUtc(), id])
     return requireFound(billById(db, id), 'Bill', id)
   }
   async function pay(input: CreateBillPaymentInput) {
@@ -57,8 +71,8 @@ export function createPayablesRepository(db: DbClient) {
       return softDeleteById(tx, 'vendor_bills', id, [['bill_payments', 'bill_id']])
     })
   }
-  return { list, listPayments, getById: (id: string) => billById(db, id), outstanding: (id: string) => {
+  return { list, listByOrder, listPayments, getById: (id: string) => billById(db, id), outstanding: (id: string) => {
     const bill = requireFound(billById(db, id), 'Bill', id)
     return bill.amount - paid(db, id)
-  }, create, pay, removeBill, removePayment: (id: string) => softDeleteById(db, 'bill_payments', id) }
+  }, create, setGst, pay, removeBill, removePayment: (id: string) => softDeleteById(db, 'bill_payments', id) }
 }

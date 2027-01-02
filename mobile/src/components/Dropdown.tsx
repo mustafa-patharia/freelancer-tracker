@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCSSVariable } from 'uniwind';
 import { withoutKeyboard } from '../lib/keyboard';
 import { selectedOption, type Option } from '../lib/form';
+import { PillFeedback } from './SelectionPills';
 
 /** Space between the field and its list, the list's own padding, the height of one row, and the tallest a list gets. */
 const GAP = 8, PADDING = 24, ROW = 48, TALLEST = 320;
@@ -54,13 +55,15 @@ export const ON_INK = 'min-h-11 px-4 flex-row items-center gap-2 rounded-full bg
 export function Dropdown({ label, options, value, onChange, placeholder = label, disabled, action, look = 'field' }: Props) {
   const onInk = String(useCSSVariable('--color-snow-500')), open = useDropdownOpen(), selected = selectedOption(options, value);
   const field = look === 'field', text = <Text numberOfLines={1} className={`font-medium text-base text-right ${look === 'row' ? 'flex-1 ' : ''}${look === 'compact' ? 'text-snow-500' : selected ? 'text-foreground' : 'text-muted'}`}>{selected?.label ?? placeholder}</Text>;
+  const trigger = <Select.Trigger variant="unstyled" accessibilityLabel={`${label}, ${selected?.label ?? placeholder}`} className={look === 'row' ? ROW_CLASS : ON_INK}>
+    {look === 'row' && <Text className="font-normal text-base text-muted">{label}</Text>}{text}
+    <Select.TriggerIndicator className={look === 'row' ? EDGE : undefined} iconProps={look === 'compact' ? { color: onInk } : undefined}/>
+  </Select.Trigger>;
   return <View className={field ? 'gap-2' : ''}>
     {field && <View className="flex-row items-center justify-between"><Label>{label}</Label>{action}</View>}
     <Select {...open} presentation="popover" isDisabled={disabled} value={selected} onValueChange={option => { if (option && !Array.isArray(option)) onChange(option.value); }}>
       {field ? <Select.Trigger className="w-full min-h-12" accessibilityLabel={`${label}, ${selected?.label ?? placeholder}`}><Select.Value numberOfLines={1} className="flex-1" placeholder={placeholder}/><Select.TriggerIndicator className={EDGE}/></Select.Trigger>
-        : <Select.Trigger variant="unstyled" accessibilityLabel={`${label}, ${selected?.label ?? placeholder}`} className={look === 'row' ? ROW_CLASS : ON_INK}>
-          {look === 'row' && <Text className="font-normal text-base text-muted">{label}</Text>}{text}<Select.TriggerIndicator className={look === 'row' ? EDGE : undefined} iconProps={look === 'compact' ? { color: onInk } : undefined}/>
-        </Select.Trigger>}
+        : look === 'compact' ? <PillFeedback value={value}>{trigger}</PillFeedback> : trigger}
       <Select.Portal><Select.Overlay/><DropdownList compact={look === 'compact'} height={Math.max(options.length, 1) * ROW}>{height => <ScrollView style={{ maxHeight: height }} keyboardShouldPersistTaps="handled">
         {options.length ? options.map(option => <Select.Item key={option.value} {...option}/>) : <Text className="p-3 font-normal text-muted">No Options</Text>}
       </ScrollView>}</DropdownList></Select.Portal>

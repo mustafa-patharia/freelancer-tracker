@@ -17,6 +17,12 @@ import { applyMigration016 } from './016_expense_links'
 import { applyMigration015 } from './015_people_money_in'
 import { applyMigration017 } from './017_customer_logos'
 import { applyMigration018 } from './018_quotations'
+import { applyMigration019 } from './019_invoice_line_items'
+import { applyMigration020 } from './020_commerce'
+import { applyMigration021 } from './021_document_integrations'
+import { applyMigration022 } from './022_payment_bonus'
+import { applyMigration023 } from './023_extra_payment_note'
+import { applyMigration024 } from './024_tax_and_due_dates'
 
 export interface Migration {
   version: number
@@ -64,6 +70,12 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 16, name: '016_expense_links', apply: applyMigration016 },
   { version: 17, name: '017_customer_logos', apply: applyMigration017 },
   { version: 18, name: '018_quotations', apply: applyMigration018 },
+  { version: 19, name: '019_invoice_line_items', apply: applyMigration019 },
+  { version: 20, name: '020_commerce', apply: applyMigration020 },
+  { version: 21, name: '021_document_integrations', apply: applyMigration021 },
+  { version: 22, name: '022_payment_bonus', apply: applyMigration022 },
+  { version: 23, name: '023_extra_payment_note', apply: applyMigration023 },
+  { version: 24, name: '024_tax_and_due_dates', apply: applyMigration024 },
 ]
 
 export async function runMigrations(db: DbClient): Promise<number[]> {

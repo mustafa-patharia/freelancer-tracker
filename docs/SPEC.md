@@ -1,6 +1,6 @@
-# Toucan build specification
+# SYMBI build specification
 
-Toucan brings client work and finances together on iOS and Android, for one person or a small business in any trade. It replaces the original finance spreadsheet. It tracks customers, projects, quotations, services, invoices and payments, and monthly expenses, in eight currencies with totals in one home currency. All data stays on the phone, and Online Sync can keep a copy in the person's own Supabase project. If the person connects the AI Assistant, the records each question needs are sent to the AI they chose.
+SYMBI brings client work and finances together on iOS and Android, for one person or a small business in any trade. It replaces the original finance spreadsheet. It tracks customers, projects, quotations, services, invoices and payments, and monthly expenses, in eight currencies with totals in one home currency. All data stays on the phone, and Online Sync can keep a copy in the person's own Supabase project. If the person connects the AI Assistant, the records each question needs are sent to the AI they chose.
 
 The spreadsheet is the source of truth for behaviour. When this spec and the spreadsheet disagree, raise it; do not guess.
 
@@ -122,7 +122,13 @@ Validation: a linked project must belong to the same customer.
 
 `quote_stages` lists the payment stages it bills, as `quotationId:stageId`. A stage can be on one invoice only, and deleting the invoice frees it. One invoice can bill several stages, such as Advance and an additional work.
 
-An invoice covers **at most one project**. A project can have many invoices, one per milestone or percentage of completion (`invoice_pct`).
+Optional details: `due_date`, `gst_rate`, `hsn_sac`, `place_of_supply` (state code). They can be filled in later, even after a payment, because GST is always inside the invoice total and none of them changes what is owed. An empty rate means GST Not Entered, which is not the same as 0%. Bills and expenses have `gst_amount` and `vendor_gstin`, and a catalog item has `minimum_stock`.
+
+`line_items` holds the invoice's items. An item that bills a project says which part of it in `part_id`: `fee` for the project's own fee, or the quotation of an additional work. `pct` is the share of that part's price, kept when it is less than all of it. Each part can be on an invoice once, and on as many invoices as it takes to bill it in full. What is left of a part is its price less every invoice's item for it. An older item without `part_id` holds the whole project in one figure: it counts toward its payment stages first, then the project's fee, then additional work in the order it was approved.
+
+An additional work that is on an invoice cannot have its approval undone until that invoice is deleted.
+
+An invoice can cover several projects of one customer, and a project can have many invoices.
 
 `fx_rates` holds the rates for the invoice date, fetched when the invoice is created; the user can override the invoice currency's rate before saving.
 
@@ -146,6 +152,7 @@ Rules:
 - The payment form fills in what is still to pay. Money noted as Pending does not count until it is received.
 - Payments in the invoice's second currency count through the share of the invoice they cover. Paying the exact remainder closes the invoice with no rounding left over.
 - Splitting an invoice credits its project exactly what one payment would: each payment gets the credit for everything received so far, less what earlier payments were credited.
+- **TDS** (`tds_amount`, rupees only) is tax the customer paid in your name. It settles the invoice together with the amount, never reaches the account, and is locked and reversed with its payment.
 - A **Pending** payment can be edited, deleted or marked Received.
 - A **Received** payment is read-only. No edit, no delete. Repositories reject the update; the UI shows no edit control.
 - To correct a mistake, the user **voids** it. Void needs a reason and a biometric check, keeps the original row and writes a reversal row (`reverses_payment_id`, negated amounts). Both show in history.
@@ -357,7 +364,7 @@ Layout, following the spreadsheet's Invoice Template:
 
 1. Title (Invoice / Payment receipt), invoice number, business logo.
 2. **From**: name, title, address, email | phone, tax ID label + value, website.
-3. **Bill to**: billing name, address, email | mobile, tax ID, website.
+3. **Bill to**: billing name, address, email | mobile, tax ID, website, then the customer's logo when one is saved. A customer's logo is shown only on invoices and quotations (preview and PDF) and where it is chosen on the customer form. Lists in the app show initials.
 4. Invoice date, billed in (currency).
 5. Line table: a line for each payment stage (`<project>: <stage> (<quotation number>)`), or a description (`<project>` and `<service description> (<Mon YYYY>)` joined by ` + `), Qty % (only for project invoices), Project fee (contract currency, project invoices only), Amount.
 6. Totals: bonus (if any), invoice total, the tax included in it when it was quoted with tax, amount received (if any), balance due, status.
@@ -430,10 +437,27 @@ A total and its list always cover the same records, and nothing sits between the
 
 Both use the layout of New Expense: a large amount, lines in one card, then the result before saving.
 
-- **New Invoice**: the fee is filled in with what is left to invoice on the project, plus the ticked services. The pills under it choose the uninvoiced fee, 25%, 50% or 75% of the quote; a percentage is also saved as the milestone. A typed fee stays as typed. Billable expenses are ticked and added on top. The currency and account follow the customer's last invoice, then the default account. Milestone, bonus and second currency are under Additional Details. Payment Stages lists the agreed stages and additional work still to be invoiced, only when there are some; the next one is ticked.
+- **New Invoice**: each project is one card that lists its own fee, every approved additional work and every billable expense, each with its own tick. The fee and the additional work start ticked at what is left to invoice, and expenses start unticked. Each ticked part has a Share and an Amount; typing one fills in the other, and the card says how much is left for later. Parts that are already invoiced in full are not listed. The currency and account follow the customer's last invoice, then the default account. Milestone, bonus and second currency are under Additional Details. A part with payment stages has a Payment Stage line above its Share. With two or more left it is a choice that fills in the Share and Amount; with one left it only names it. An amount that matches the next stages, or one stage exactly, bills those stages even when it was typed. Invoice Details, the preview and the PDF list the same items: the project, each additional work and each expense, with the share under any part that is not billed in full.
 - **New Payment**: starts at the balance with the invoice's account. Received or Pending is a switch. Invoice Status and Balance Due show the effect of a part payment before saving.
 
 **Attention list** (replaces the spreadsheet's "rows to review"): Pending payments, Unpaid invoices older than 30 days, projects missing hours or rate, services whose amount cannot be computed.
+
+## Reports
+
+`src/reports` builds every report and its PDF and Excel file. `REPORTS` is the list shown in More > Reports. A report covers a month, a quarter or a financial year (April to March), one day (ageing, stock, people), or everything so far (projects, unbilled expenses).
+
+- **Profit and Loss** comes from the ledger: income on the invoice date, a bill on its bill date. **Income Tax Summary** counts money when it is received or paid. GST is taken out of both.
+- **CGST, SGST and IGST** need the state in the business GSTIN and the invoice's place of supply. Until both are known they print as a dash, and the GST itself is still shown.
+- Invoices without a GST rate are listed as GST Not Entered and left out of the GST totals.
+- GST and TDS reports are in rupees only. They say how many invoices in other currencies were left out.
+
+## Reminders
+
+`src/reminders` decides what to remind about, and `mobile/src/lib/notifications.native.ts` hands it to the phone. Settings > Notifications has one main switch, off at first, then a switch and a time for each of the 15 reminders. Choices stay on each phone and do not sync.
+
+- Reminders are planned again when records change and when the app opens, for the next 35 days. Nothing due means no reminder.
+- The text never includes an amount, because a locked phone shows it.
+- Several due on one day become one reminder that opens the list.
 
 ## Design System
 
@@ -461,7 +485,7 @@ Never put lime or mustard text on white. Colour is never the only signal: status
 
 - Empty states and onboarding use geometric animals drawn as SVG code in `mobile/src/lib/art.ts`. There are no image files to replace.
 - Each animal is built from large blocks split into two or three tones of ink, lime and silver. Every shape is part of the body: a wing, haunch, chest or patch. Never lay decoration on top, such as a diamond on the forehead or a ring on the side. Detail comes from shades and from parts that overlap, with sizes stepped by the golden ratio where the animal allows it.
-- The app icon is the whole toucan on lime (`#B1FA63`). Its lime shades become white and deeper green there, so the beak stays clear. Run `bun scripts/render-icons.ts` after changing it; the script rewrites the launcher, splash and favicon files.
+- The app icon is a gunmetal square with two cuts sliding in from opposite sides, lime from the right and white from the left. What they leave is an S. The square carries the account cards' pattern from edge to edge, in the cards' own tones (`groundTiles` in `mobile/src/lib/patterns.ts`). Run `bun scripts/render-icons.ts` after changing it; the script rewrites the launcher, splash, favicon and notification files.
 
 ### Type
 
@@ -627,6 +651,8 @@ Each of these is used only where it carries meaning:
 ### Motion and Feel
 
 - **Buttons**: the primary button scales to 0.96 and drops its 4 dp ink "shadow" to 0, so it looks pushed down. Flat buttons only scale. Light haptic on press. Spring back on release.
+- **Springs** are Material 3 Expressive's, kept in `mobile/src/lib/springs.ts`: fast spatial (0.6, 800) for buttons, pills and numbers, default spatial (0.8, 380) for the sliding pill and cards coming in, effects (1, 1600) for fades. Never chain timed steps to imitate a bounce.
+- **Tabs**: the pill moves on the tap and the screen follows when it is ready (`PillTabs`).
 - **Feedback** in under 100 ms for any tap. Number changes count up over 400 ms.
 - **Reward moments**:
   - Recording a payment: lime coin burst from the button and a medium haptic.
@@ -637,7 +663,7 @@ Each of these is used only where it carries meaning:
 
 ## Android Release
 
-`scripts/build-android.sh` generates the Android project, builds the signed APK and saves it as `release/Toucan_v<version>_build<number>.apk`. It needs Java 17 and the Android SDK.
+`scripts/build-android.sh` generates the Android project, builds the signed APK and saves it as `release/SYMBI_v<version>_build<number>.apk`. It needs Java 17 and the Android SDK.
 
 - `mobile/android` is generated and ignored by git. Change `mobile/app.json` instead.
 - The signing key and passwords are read from `~/.android/freelancer-tracker/signing.properties`, outside the repo. Every update must use the same key, or phones refuse to install it over the old version.
@@ -711,13 +737,8 @@ installation that was not completed.
   service time logs and price changes cannot change project-credit allocation.
   Existing legacy invoices use the reconstructed service subtotal if available;
   immutable receipt credits are not rewritten.
-- Reports are for one account, or for all accounts in one currency together
-  (`accountReport`). The picker lists every account, then only the currencies that
-  have an account; currencies are never added to each other. The lines add up from
-  the opening balance to the current balance, and each month ends with its closing
-  balance. Together, a transfer between two of the accounts is left out. Unpaid
-  invoices count toward the account they ask to be paid into, outside the balance.
-  Vendor bills have no account until paid, so what is owed stays on Home.
+- Reports are listed by what they are about, and a report hides while its module
+  is off. See Reports below. Currencies are never added to each other.
 - Home bank cards respect per-account visibility. The financial overview on Home
   includes all accounts, with cash, receivables, payables and credits in
   their native currencies. Project contract balances include any open invoices

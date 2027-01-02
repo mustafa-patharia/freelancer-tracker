@@ -1,0 +1,12 @@
+%% title: Customer payment status transitions
+flowchart TB
+  pending["i:clock <b>Pending</b><br/><span class='s'>No cash posted</span>"]:::yellow
+  received["i:circle-check <b>Received</b><br/><span class='s'>Posts to account and applies to invoice</span>"]:::mint
+  voided["i:circle-x <b>Voided</b><br/><span class='s'>Original payment kept for the audit trail</span>"]:::peach
+  reversal["i:undo-2 <b>Reversal</b><br/><span class='s'>Offsets the original and can reopen the invoice</span>"]:::lav
+  record["i:plus <b>Record payment</b>"]:::grey
+  record -- "Expect payment" --> pending
+  record -- "Already received" --> received
+  pending -- "Receive" --> received
+  received -- "Reverse receipt" --> voided
+  voided -- "Creates entry" --> reversal

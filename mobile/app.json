@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Toucan",
+    "name": "SYMBI",
     "slug": "mobile",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -12,7 +12,8 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#B1FA63",
+        "backgroundColor": "#243837",
+        "backgroundImage": "./assets/android-icon-background.png",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
@@ -35,6 +36,13 @@
       "expo-sqlite",
       "expo-sharing",
       "expo-font",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#243837"
+        }
+      ],
       [
         "expo-widgets",
         {
@@ -72,7 +80,7 @@
       [
         "expo-local-authentication",
         {
-          "faceIDPermission": "Allow Toucan to authenticate access to your financial data."
+          "faceIDPermission": "Allow SYMBI to authenticate access to your financial data."
         }
       ]
     ],

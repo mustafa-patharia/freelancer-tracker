@@ -1,8 +1,13 @@
-import { Button } from 'heroui-native';
-import { View } from 'react-native';
+import type { ReactNode } from 'react';
+import { Button, PressableFeedback, useThemeColor } from 'heroui-native';
+import { Image, View } from 'react-native';
+import { SvgXml } from 'react-native-svg';
+import { useCSSVariable } from 'uniwind';
+import { icons } from '../lib/icons';
 import { pickFile } from '../lib/pick-file';
-import { CustomerAvatar } from './CustomerAvatar';
 import { Card } from './surfaces';
+import { Text } from './Text';
+import { ValuePop } from './ValuePop';
 
 const MAX_BYTES = 512 * 1024;
 
@@ -17,15 +22,43 @@ async function pickLogo() {
   return `data:${mimeType};base64,${data}`;
 }
 
-/** The logo of a customer or of the business. `form` shows what went wrong with a picked file. */
-export function LogoCard({ title, name, logo, onChange, form }: { title: string; name: string; logo: string; onChange: (logo: string) => void; form: { busy: boolean; submit: (action: () => Promise<void>) => Promise<void> } }) {
-  return <Card><Card.Body className="gap-3">
-    <Card.Title>{title}</Card.Title>
-    <View className="flex-row items-center gap-3">
-      <CustomerAvatar name={name} logo={logo} size="lg"/>
-      <Button size="sm" variant="outline" isDisabled={form.busy} onPress={() => void form.submit(async () => { const picked = await pickLogo(); if (picked) onChange(picked); })}>{logo ? 'Change Logo' : 'Choose Logo'}</Button>
-      {!!logo && <Button size="sm" variant="ghost" isDisabled={form.busy} onPress={() => onChange('')}>Remove</Button>}
-    </View>
-    <Card.Description>PNG or JPEG, up to 512 KB.</Card.Description>
+type LogoForm = { busy: boolean; submit: (action: () => Promise<void>) => Promise<void> };
+
+type LogoCardProps = {
+  owner: 'Business' | 'Customer';
+  logo: string;
+  onChange: (logo: string) => void;
+  form: LogoForm;
+  children?: ReactNode;
+};
+
+/** Shared logo picker and preview. The form handles file errors. An identity field can sit above the picker. */
+export function LogoCard({ owner, logo, onChange, form, children }: LogoCardProps) {
+  const ink = String(useThemeColor('foreground'));
+  const uploadInk = String(useCSSVariable('--color-on-lime'));
+  const label = `${owner.toLowerCase()} logo`;
+  const chooseLogo = () => void form.submit(async () => {
+    const picked = await pickLogo();
+    if (picked) onChange(picked);
+  });
+  return <Card><Card.Body className="gap-4">
+    {children}
+    {logo ? <View className="flex-row items-center gap-3 rounded-2xl border border-border bg-background px-3 py-2">
+      <ValuePop value={logo}><View className="size-12 rounded-xl bg-white items-center justify-center">
+        <Image source={{ uri: logo }} accessibilityLabel={`${owner} logo preview`} resizeMode="contain" className="size-10"/>
+      </View></ValuePop>
+      <View className="flex-1"><Text className="font-semibold text-foreground">{owner} logo</Text>
+        <Button variant="ghost" size="sm" className="-ml-2 self-start" accessibilityLabel={`Replace ${label}`} isDisabled={form.busy} onPress={chooseLogo}>Replace Logo</Button></View>
+      <PressableFeedback accessibilityRole="button" accessibilityLabel={`Remove ${label}`} className="size-11 rounded-full items-center justify-center" isDisabled={form.busy} onPress={() => onChange('')}>
+        <SvgXml xml={icons.trash.replace(/black/g, ink)} width={20} height={20}/>
+      </PressableFeedback>
+    </View> : <PressableFeedback accessibilityRole="button" accessibilityLabel={`Choose ${label}`} accessibilityHint="PNG or JPEG, up to 512 KB" isDisabled={form.busy} onPress={chooseLogo}
+      className="items-center rounded-2xl border border-dashed border-border bg-background px-4 py-4 gap-2">
+      <View className="size-12 rounded-2xl bg-tint-lime items-center justify-center">
+        <SvgXml xml={icons.share.replace(/black/g, uploadInk)} width={24} height={24}/>
+      </View>
+      <Text className="font-semibold text-foreground">Choose a {owner} Logo</Text>
+      <Text className="font-normal text-muted text-sm">PNG or JPEG, up to 512 KB</Text>
+    </PressableFeedback>}
   </Card.Body></Card>;
 }

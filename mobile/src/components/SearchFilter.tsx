@@ -8,6 +8,7 @@ import { icons } from '../lib/icons';
 import { withoutKeyboard } from '../lib/keyboard';
 import { SearchInput } from './inputs';
 import { Panel } from './Panel';
+import { PillButton } from './SelectionPills';
 
 type Props = {
   query: string; onQuery: (query: string) => void; placeholder: string;
@@ -43,9 +44,7 @@ export function SearchFilter({ query, onQuery, placeholder, groups, values, onVa
             <Text className="font-medium text-muted">{group.label}</Text>
             <View className="flex-row flex-wrap gap-2">{group.options.map(option => {
               const on = values[group.key]?.includes(option.value) ?? false;
-              return <Button key={option.value} size="sm" variant="outline" accessibilityState={{ selected: on }} className={on ? 'bg-accent border-accent' : undefined} onPress={() => onValues(toggleFilter(values, group.key, option.value))}>
-                <Button.Label numberOfLines={1} className={on ? 'text-accent-foreground' : 'text-foreground'}>{option.label}</Button.Label>
-              </Button>;
+              return <PillButton key={option.value} label={option.label} selected={on} onPress={() => onValues(toggleFilter(values, group.key, option.value))}/>;
             })}</View>
           </View>)}
         </ScrollView>

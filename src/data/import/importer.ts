@@ -1,6 +1,7 @@
 import { CURRENCIES, type Currency } from '../../domain/types'
 import { bankLedger } from '../../domain/bankLedger'
 import { formatMoney, toMinorUnits } from '../../domain/money'
+import { validateInvoicePayment } from '../../domain/validation'
 import type { DbClient } from '../db'
 import { listCashExpenses } from '../repositories/cashExpenses'
 import { createRepositories } from '../repositories/index'
@@ -402,12 +403,13 @@ async function runImport(db: DbClient, tables: RawTables): Promise<ImportReport>
     const into = bank(missing, values.bank)
     if (broken('payments', row, missing)) continue
     try {
-      {
-        await repos.payments.create({
-          ...(code ? { code } : {}), invoice_id: invoiceId, date_received: str(values.date_received), payer: str(values.payer),
-          bank_account_id: into!.id, amount: values.amount as number, status: values.status as 'Received' | 'Pending',
-        })
-      }
+      // A row for an invoice that is already paid is more often a duplicate than an extra payment.
+      const [settled] = validateInvoicePayment(repos.invoices.getById(invoiceId)!, repos.payments.listByInvoice(invoiceId))
+      if (settled) throw new Error(settled)
+      await repos.payments.create({
+        ...(code ? { code } : {}), invoice_id: invoiceId, date_received: str(values.date_received), payer: str(values.payer),
+        bank_account_id: into!.id, amount: values.amount as number, status: values.status as 'Received' | 'Pending',
+      })
       count('payments', 'added', row)
     } catch (failure) { problem('payments', row, message(failure)) }
   }

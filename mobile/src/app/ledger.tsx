@@ -12,6 +12,8 @@ export default function LedgerScreen(){
   const journal=readMoneyJournal(db);
   const balances=journalBalances(journal);
   const names=new Map(repos.bankAccounts.list().map(bank=>['bank:'+bank.id,bank.nickname||bank.bank_name] as const).concat(repos.people.list().map(person=>['person:'+person.id,person.name] as const)));
+  names.set('bonus-revenue', 'Extra Payment Income');
+  names.set('tds-receivable', 'TDS Deducted by Customers');
   return <ListScreen top={<Text className="font-normal text-muted">Operational money-flow journal in native currencies.</Text>}>
     {!journal.length&&<EmptyState illustration="ledger" title="No Transactions" description="Your invoices, receipts, expenses, bills and transfers will appear here."/>}
     {balances.map(line=><Card key={line.account+line.currency}><Card.Body className="gap-2"><Card.Title>{names.get(line.account)??line.account.replaceAll('-',' ')}</Card.Title><Card.Description>{line.currency}</Card.Description><View className="flex-row justify-between"><Text className="font-normal text-foreground">Debit {formatMoney(line.debit,line.currency)}</Text><Text className="font-normal text-foreground">Credit {formatMoney(line.credit,line.currency)}</Text></View></Card.Body></Card>)}

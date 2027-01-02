@@ -1,4 +1,4 @@
-import { CURRENCIES, isFxRate, type RateMap } from '../../domain/index'
+import { CURRENCIES, invoiceProjectIds, isFxRate, type Invoice, type RateMap } from '../../domain/index'
 import type { DbExecutor, SqlRow, SqlValue } from '../db'
 import { nowIsoUtc } from '../ids'
 
@@ -17,6 +17,12 @@ export function queryOne<Row extends object>(
 ): Row | null {
   const rows = executor.execute<Row>(sql, params).rows._array
   return rows[0] ?? null
+}
+
+export function hasProjectInvoice(executor: DbExecutor, projectId: string): boolean {
+  return queryAll<Pick<Invoice, 'project_id' | 'line_items'>>(executor,
+    'SELECT project_id, line_items FROM invoices WHERE deleted_at IS NULL AND (project_id = ? OR line_items IS NOT NULL)', [projectId])
+    .some(invoice => invoiceProjectIds(invoice).includes(projectId))
 }
 
 export function requireFound<Row>(row: Row | null, entity: string, id: string): Row {

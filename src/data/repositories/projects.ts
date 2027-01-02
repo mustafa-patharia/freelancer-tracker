@@ -1,7 +1,7 @@
 import type { DbClient } from '../db'
 import { nowIsoUtc, uuidV7 } from '../ids'
 import type { CreateProjectInput, ProjectRow } from '../types'
-import { queryAll, queryOne, requireFound, softDeleteById } from './base'
+import { hasProjectInvoice, queryAll, queryOne, requireFound, softDeleteById } from './base'
 
 // planning_rates stays in the table from the conversion days; nothing reads it now.
 const COLUMNS = `id, start_date, name, status, customer_id, category_id, agreed_hours, rate_per_hour,
@@ -71,9 +71,8 @@ export function createProjectsRepository(db: DbClient) {
 
     if (patch.customer_id != null && patch.customer_id !== existing.customer_id) {
       const links = queryOne(db, `SELECT id FROM services WHERE linked_project_id = ? AND deleted_at IS NULL
-        UNION ALL SELECT id FROM invoices WHERE project_id = ? AND deleted_at IS NULL
-        UNION ALL SELECT id FROM quotations WHERE project_id = ? AND deleted_at IS NULL AND status <> 'Draft' LIMIT 1`, [id, id, id])
-      if (links) throw new Error('Change the linked quotations, services and invoices before changing this project’s customer.')
+        UNION ALL SELECT id FROM quotations WHERE project_id = ? AND deleted_at IS NULL AND status <> 'Draft' LIMIT 1`, [id, id])
+      if (links || hasProjectInvoice(db, id)) throw new Error('Change the linked quotations, services and invoices before changing this project’s customer.')
     }
     const currency = patch.contract_currency !== undefined ? patch.contract_currency : existing.contract_currency
     if ((currency !== existing.contract_currency || (fee ?? null) !== (existing.fixed_fee ?? null)) &&
@@ -81,7 +80,7 @@ export function createProjectsRepository(db: DbClient) {
       throw new Error('The fee comes from the approved quotation. Add Additional Work to change it.')
     }
     if (currency !== existing.contract_currency &&
-        queryOne(db, 'SELECT id FROM invoices WHERE project_id = ? AND deleted_at IS NULL UNION ALL SELECT id FROM expense_items WHERE project_id = ? AND deleted_at IS NULL LIMIT 1', [id, id])) {
+        (hasProjectInvoice(db, id) || queryOne(db, 'SELECT id FROM expense_items WHERE project_id = ? AND deleted_at IS NULL', [id]))) {
       // Invoices are billed in the project currency, so it is fixed once one exists.
       throw new Error(`This project already has invoices in ${existing.contract_currency}.`)
     }
@@ -117,8 +116,9 @@ export function createProjectsRepository(db: DbClient) {
   }
 
   function softDelete(id: string): boolean {
-    return softDeleteById(db, 'projects', id, [['invoices', 'project_id'], ['expense_items', 'project_id'], ['services', 'linked_project_id'], ['quotations', 'project_id']],
-      'Cannot delete a project that has quotations, invoices, expenses or linked services.')
+    if (hasProjectInvoice(db, id)) throw new Error('Cannot delete a project that has invoices.')
+    return softDeleteById(db, 'projects', id, [['invoices', 'project_id'], ['expense_items', 'project_id'], ['services', 'linked_project_id'], ['quotations', 'project_id'], ['trade_orders', 'project_id']],
+      'Cannot delete a project that has quotations, invoices, expenses, orders or linked services.')
   }
 
   return { list, getById, create, update, softDelete }

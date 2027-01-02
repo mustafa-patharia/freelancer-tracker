@@ -1,4 +1,4 @@
-import { bankLedger, calculateInvoice, calculateMonthlyReport, calculateProject, calculateQuotation, calculateService, quotationStanding, CURRENCIES, type Currency } from '../../domain'
+import { bankLedger, calculateInvoice, calculateMonthlyReport, calculateProject, calculateQuotation, calculateService, invoiceProjectIds, quotationStanding, CURRENCIES, type Currency } from '../../domain'
 import type { DbClient } from '../db'
 import { createRepositories, getLegacyOpeningBalance } from '../repositories'
 import { listCashExpenses } from '../repositories/cashExpenses'
@@ -77,8 +77,9 @@ export function readDataset(db: DbClient, name: DatasetName, today: string): Dat
     case 'payments': {
       const invoices = new Map(r.invoices.list().map(row => [row.id, row]))
       return payments().filter(row => row.status === 'Received').map(row => {
-        const invoice = invoices.get(row.invoice_id), linked = invoice?.project_id ? project.get(invoice.project_id) : undefined
-        return { ...day(row.date_received), code: row.code, customer: customer.get(invoice?.customer_id ?? '') ?? null, project: linked?.name ?? null, category: category.get(linked?.category_id ?? '') ?? null,
+        const invoice = invoices.get(row.invoice_id), linked = invoice ? invoiceProjectIds(invoice).flatMap(id => { const item = project.get(id); return item ? [item] : [] }) : []
+        return { ...day(row.date_received), code: row.code, customer: customer.get(invoice?.customer_id ?? '') ?? null, project: linked.map(item => item.name).join(', ') || null,
+          category: [...new Set(linked.flatMap(item => { const name = category.get(item.category_id ?? ''); return name ? [name] : [] }))].join(', ') || null,
           account: account.get(row.bank_account_id) ?? null, invoice: invoice?.code ?? null, currency: row.currency, amount: row.amount }
       })
     }
@@ -109,7 +110,7 @@ export function readDataset(db: DbClient, name: DatasetName, today: string): Dat
         name: row.name, direction: amount > 0 ? 'Receivable' : 'Payable', currency, amount: Math.abs(amount) })))
     }
     case 'invoices': return calculatedInvoices().map(({ invoice, calculation }) => ({
-      ...day(invoice.invoice_date), code: invoice.code, customer: customer.get(invoice.customer_id) ?? null, project: project.get(invoice.project_id ?? '')?.name ?? null,
+      ...day(invoice.invoice_date), code: invoice.code, customer: customer.get(invoice.customer_id) ?? null, project: invoiceProjectIds(invoice).map(id => project.get(id)?.name).filter(Boolean).join(', ') || null,
       status: calculation.status, currency: calculation.paid_currency, billed: calculation.paid_currency === invoice.currency ? invoice.billed_amount : invoice.alt_amount ?? null,
       left_to_receive: calculation.status === 'PAID' ? 0 : calculation.receivable, days_old: Math.round((Date.parse(today) - Date.parse(invoice.invoice_date)) / 86_400_000) }))
     case 'quotations': return r.quotations.list().map(row => ({

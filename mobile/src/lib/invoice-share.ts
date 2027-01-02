@@ -4,6 +4,7 @@ import { invoicePdf, type InvoiceContent } from '../../../src/pdf/invoice';
 import { quotationPdf, type QuotationContent } from '../../../src/pdf/quotation';
 import { today } from './form';
 import { shareFile } from './share-file';
+import { invoiceProjectIds } from '../../../src/domain';
 
 /** What an invoice prints, read once for both the PDF and the preview. */
 export function readInvoice(repos: Repositories, id: string): InvoiceContent | null {
@@ -14,7 +15,8 @@ export function readInvoice(repos: Repositories, id: string): InvoiceContent | n
     project: invoice.project_id ? repos.projects.getById(invoice.project_id) : null,
     services: repos.services.list().filter(service => invoice.service_ids.includes(service.id)),
     reimbursements: repos.expenseItems.list().filter(expense => expense.invoice_id === id), profile: repos.settings.getAll(),
-    quotations: invoice.project_id ? repos.quotations.listByProject(invoice.project_id) : [],
+    quotations: invoiceProjectIds(invoice).flatMap(id => repos.quotations.listByProject(id)),
+    orderCode: invoice.sales_order_id ? repos.orders.getById(invoice.sales_order_id)?.code : undefined,
   };
 }
 
@@ -24,8 +26,8 @@ export async function shareInvoice(content: InvoiceContent | null) {
   await sharePdf(invoicePdf(content));
 }
 
-async function sharePdf(document: { fileName: string; html: string }) {
-  const result = await Print.printToFileAsync({ html: document.html, base64: true });
+export async function sharePdf(document: { fileName: string; html: string; wide?: boolean }) {
+  const result = await Print.printToFileAsync({ html: document.html, base64: true, ...(document.wide ? { width: 842, height: 595 } : {}) });
   await shareFile(document.fileName, 'application/pdf', file => { file.create(); file.write(result.base64!, { encoding: 'base64' }); });
 }
 

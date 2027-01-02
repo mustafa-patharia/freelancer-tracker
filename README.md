@@ -1,7 +1,7 @@
 <div align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/cover-dark.png">
-    <img src="docs/media/cover-light.png" alt="Toucan. Run your business, all in one place." width="960">
+    <img src="docs/media/cover-light.png" alt="SYMBI. A part of your business." width="960">
   </picture>
 
   <p><strong>Manage client projects, invoices, billing, and finances for your business on iOS and Android.</strong></p>
@@ -15,6 +15,8 @@
 </div>
 
 ## Features
+
+[See the module map and status flows](docs/workflows.md).
 
 | | What you can do |
 | --- | --- |
@@ -43,7 +45,7 @@ SQLite keeps your records on your device by default. Optional sync uses your own
 
 ## Availability
 
-| Platform | How to try Toucan |
+| Platform | How to try SYMBI |
 | --- | --- |
 | **iOS** | Run it from source with Xcode. A public iOS build is pending. |
 | **Android** | Download the signed APK from the [v1.2.3 Android preview](https://github.com/mustafa-patharia/freelancer-tracker/releases/tag/v1.2.3). This build installs under the previous app name. |

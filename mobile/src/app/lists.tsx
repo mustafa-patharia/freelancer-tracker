@@ -11,7 +11,7 @@ export default function ListsScreen() {
   useLiveData();
   const modules = useModules();
   const lists = [
-    { path: '/categories', label: 'Project Categories', count: repos.categories.list().length },
+    ...(modules.projects ? [{ path: '/categories', label: 'Project Categories', count: repos.categories.list().length }] as const : []),
     ...(modules.expenses ? [{ path: '/expense-categories', label: 'Expense Categories', count: repos.expenseCategories.list().length }] as const : []),
   ] as const;
   return <ScrollView className="flex-1 bg-background" contentContainerClassName="px-4 pt-4 pb-8">

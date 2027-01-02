@@ -1,0 +1,10 @@
+%% title: Vendor bill status transitions
+flowchart TB
+  record["i:receipt <b>Record vendor bill</b><br/><span class='s'>From the supplier; purchase order link is optional</span>"]:::grey
+  unpaid["i:clock <b>Unpaid</b>"]:::yellow
+  partial["i:credit-card <b>Partially Paid</b>"]:::sky
+  paid["i:circle-check <b>Paid</b>"]:::mint
+  record --> unpaid
+  unpaid -- "Pay part" --> partial
+  unpaid -- "Pay in full" --> paid
+  partial -- "Pay remaining" --> paid

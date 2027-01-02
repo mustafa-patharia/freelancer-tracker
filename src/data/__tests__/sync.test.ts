@@ -1,11 +1,13 @@
 // @ts-ignore Bun provides bun:test for repository tests.
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { makeBackup, restoreBackup } from '../backup'
+import { calculateInvoice, invoiceItems, invoiceProjectIds } from '../../domain'
 import { openDatabase, setDbDriver, type DbClient } from '../db'
 import { runMigrations } from '../migrations'
 import { SYNC_KEYS } from '../migrations/012_sync_queue'
 import { createRepositories, type Repositories } from '../repositories'
 import { firstSync, forgetSync, getSyncState, pendingCount, planFirstSync, projectUrl, publishableKey, syncNow, type OutgoingRow, type RemoteRow, type RemoteStore } from '../sync'
+import { withoutTaxColumns } from './oldBackup'
 import { createBunSqliteDriver } from './bunSqliteDriver'
 
 declare const structuredClone: <T>(value: T) => T
@@ -74,9 +76,32 @@ async function seed({ r }: Phone) {
   return { bank, cash, customer, project, service, invoice, payment }
 }
 
+test('sync carries invoice line links and actual receipt bonuses to another phone', async () => {
+  const remote = online(), a = await phone(), b = await phone()
+  const { bank, customer, project } = await seed(a)
+  const service = a.r.services.create({ customer_id: customer.id, description: 'Follow-up', currency: 'INR',
+    service_month: '2026-12', billing_period: 'One-off', fixed_fee: 1000 })
+  const invoice = await a.r.invoices.create({ invoice_date: '2026-12-06', currency: 'INR', customer_id: customer.id,
+    pay_to_bank_id: bank.id, billed_amount: 3000, items: [
+      { project_id: project.id, description: 'Site improvements', pricing: 'fixed', unit: '', quantity: 1, rate: 2000 },
+      { service_id: service.id, description: 'Follow-up', pricing: 'fixed', unit: '', quantity: 1, rate: 1000 },
+    ] })
+  const receipt = await a.r.payments.create({ status: 'Received', invoice_id: invoice.id, bank_account_id: bank.id,
+    date_received: '2026-12-07', amount: 3500, extra_payment_note: 'Delivery' })
+  await firstSync(a.db, remote, 'send')
+  await firstSync(b.db, remote, 'receive')
+  const copied = b.r.invoices.getById(invoice.id)!
+  expect(invoiceProjectIds(copied)).toEqual([project.id])
+  expect(copied.service_ids).toEqual([service.id])
+  expect(b.r.payments.getById(receipt.id)).toMatchObject({ bonus_amount: 500, extra_payment_note: 'Delivery' })
+  expect(calculateInvoice(copied, b.r.payments.listByInvoice(invoice.id))).toMatchObject({ status: 'PAID', paid_bonus: 500, applied: 3000 })
+})
+
 test('a new phone receives everything, receipts included, and nothing is counted twice', async () => {
   const remote = online(), a = await phone(), b = await phone()
-  const { bank, payment } = await seed(a)
+  const { bank, customer, payment } = await seed(a)
+  const items = [{ description: 'Replacement parts', pricing: 'fixed' as const, quantity: 4, unit: 'parts', rate: 250 }]
+  const itemized = await a.r.invoices.create({ customer_id: customer.id, invoice_date: '2026-12-06', currency: 'INR', billed_amount: 1_000, pay_to_bank_id: bank.id, items })
   a.r.settings.set('exchange_api_key', 'phone-only-key')
   a.r.settings.set('hide_amounts', '0')
   a.r.settings.set('appearance', 'dark')
@@ -92,6 +117,7 @@ test('a new phone receives everything, receipts included, and nothing is counted
   const first = await firstSync(b.db, remote, 'receive')
   expect(first.sent).toBe(0)
   expect(contents(b)).toEqual(contents(a))
+  expect(invoiceItems(b.r.invoices.getById(itemized.id)!)).toEqual(items)
   expect(b.r.settings.get('exchange_api_key')).toBe('key-of-b')
   expect(b.r.paymentReceipts.data(b.r.paymentReceipts.getByPayment(payment.id)!.id)).toBe(pdf.data)
   expect(b.r.bankAccounts.list().find(row => row.id === bank.id)?.opening_balance).toBe(5_000)
@@ -100,6 +126,23 @@ test('a new phone receives everything, receipts included, and nothing is counted
   expect(await syncNow(b.db, remote)).toEqual({ received: 0, sent: 0, notes: [] })
   // The lock on received payments is back in place.
   expect(() => b.db.execute('UPDATE payments SET amount = 1 WHERE id = ?', [payment.id])).toThrow('immutable')
+})
+
+test('a completed order and opening stock sync with the linked invoice and are counted once', async () => {
+  const remote = online(), a = await phone(), b = await phone()
+  const { bank, customer } = await seed(a)
+  const product = await a.r.catalog.save({ name: 'Brackets', kind: 'goods', unit: 'units', pricing: 'fixed', currency: 'INR', rate: 1_000 }, undefined, 5)
+  const items = [{ catalog_id: product.id, description: product.name, pricing: product.pricing, unit: product.unit, quantity: 2, rate: product.rate }]
+  const order = await a.r.orders.save({ kind: 'sale', order_date: '2026-12-06', customer_id: customer.id, currency: 'INR', items })
+  await a.r.orders.changeStatus(order.id, 'Confirmed')
+  await a.r.orders.changeStatus(order.id, 'Completed', '2026-12-06')
+  const invoice = await a.r.invoices.create({ items, sales_order_id: order.id, customer_id: customer.id, invoice_date: '2026-12-06', currency: 'INR', billed_amount: 2_000, pay_to_bank_id: bank.id })
+  await firstSync(a.db, remote, 'send')
+  await firstSync(b.db, remote, 'receive')
+  expect(b.r.catalog.getById(product.id)?.stock).toBe(3)
+  expect(b.r.orders.getInvoice(order.id)?.id).toBe(invoice.id)
+  await settle(remote, a, b)
+  expect(b.r.catalog.history(product.id).map(entry => entry.quantity).sort((x, y) => x - y)).toEqual([-2, 5])
 })
 
 test('edits, removals and a reversed payment reach the other phone, and the newest edit wins', async () => {
@@ -270,10 +313,14 @@ test('restoring a backup turns sync off, and older backups still restore', async
   }
   const backup = await makeBackup(a.db)
   expect(Object.keys(backup.tables)).not.toContain('sync_queue')
-  const { quotations: _quotations, ...before18 } = backup.tables, invoices = before18.invoices!.map(({ quote_stages: _stages, ...row }) => row)
-  await restoreBackup(a.db, { ...backup, version: 17, tables: { ...before18, invoices } })
+  const older24 = structuredClone(backup.tables)
+  withoutTaxColumns(older24)
+  const { quotations: _quotations, ...before18 } = older24, invoices = before18.invoices!.map(({ quote_stages: _stages, line_items: _items, sales_order_id: _order, ...row }) => row)
+  const vendor_bills = before18.vendor_bills!.map(({ purchase_order_id: _purchase, ...row }) => row)
+  const payments = before18.payments!.map(({ bonus_amount: _bonus, extra_payment_note: _note, ...row }) => row)
+  await restoreBackup(a.db, { ...backup, version: 17, tables: { ...before18, invoices, vendor_bills, payments } })
   expect(a.r.customers.getById(customer.id)?.logo_uri).toBe(logo)
-  const v16: typeof backup.tables = { ...before18, invoices, customers: backup.tables.customers!.map(({ logo_uri: _logo, ...row }) => row) }
+  const v16: typeof backup.tables = { ...before18, invoices, vendor_bills, payments, customers: backup.tables.customers!.map(({ logo_uri: _logo, ...row }) => row) }
   await restoreBackup(a.db, { ...backup, version: 16, tables: v16 })
   expect(a.r.customers.getById(customer.id)?.logo_uri).toBeNull()
   const { expense_categories: _none, ...tables } = v16

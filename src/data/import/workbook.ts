@@ -109,7 +109,7 @@ export function readWorkbook(base64: string): ReadResult {
 export function buildTemplate(): string {
   const book = XLSX.utils.book_new()
   const guide: (string | null)[][] = [
-    ['Toucan import template'],
+    ['SYMBI import template'],
     ['Optional sheets may stay blank. Keep the column headings.'],
     ['Records link by code: a project names its customer code, a payment names its invoice number.'],
     ['Importing the same file twice adds nothing twice: rows already in the app are skipped.'],

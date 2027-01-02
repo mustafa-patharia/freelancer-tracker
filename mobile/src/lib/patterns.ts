@@ -27,14 +27,25 @@ const banks: Pattern[] = [
 ];
 const cash: Pattern = [[['leaf']], [['tulip', 0, true]], [['leaf', 1], ['leaf']], [['star', 0, true], ['flower'], ['arcs', 3]], [['dome', 0, true], ['leaf', 0, true], ['leaf', 1], ['quarter', 3]]];
 
-function draw(pattern: Pattern, tone: string, deep: string) {
-  const tiles = pattern.flatMap((column, x) => column.map(([shape, turns = 0, filled], up) => {
+/** The app icon's ground, filled from edge to edge. */
+const ground: Pattern = [
+  [['leaf'], ['leaf', 1, true], ['dome', 1], ['quarter', 3]],
+  [['ring', 0, true], ['quarter', 3], ['leaf', 1], ['leaf', 0, true]],
+  [['tulip'], ['leaf', 0, true], ['quarter', 2], ['arcs', 1]],
+  [['quarter', 1, true], ['flower'], ['dome', 0, true], ['quarter', 3]],
+];
+
+function lay(pattern: Pattern, tone: string, deep: string) {
+  return pattern.flatMap((column, x) => column.map(([shape, turns = 0, filled], up) => {
     const at = `translate(${x * 60} ${180 - up * 60}) rotate(${turns * 90} 30 30)`;
     return `<g transform="${at}">${filled ? `<path fill="${tone}" d="M0 0H60V60H0Z"/>` : ''}<path fill="${filled ? deep : tone}" fill-rule="evenodd" d="${shapes[shape]}"/></g>`;
   })).join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 240">${tiles}</svg>`;
 }
+const draw = (pattern: Pattern, tone: string, deep: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 240">${lay(pattern, tone, deep)}</svg>`;
 
 /** Tones one and two steps darker than the gunmetal and violet cards. */
-export const bankPatterns = banks.map(pattern => draw(pattern, '#1D2D2C', '#162222'));
+const gunmetal = ['#1D2D2C', '#162222'] as const;
+export const bankPatterns = banks.map(pattern => draw(pattern, ...gunmetal));
+/** 240 by 240, in the same tones as the bank cards. */
+export const groundTiles = lay(ground, ...gunmetal);
 export const cashPattern = draw(cash, '#352A5E', '#2C234F');

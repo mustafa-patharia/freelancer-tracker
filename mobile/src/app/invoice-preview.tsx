@@ -3,7 +3,7 @@ import { Chip, Separator } from 'heroui-native';
 import { Alert } from '../components/surfaces';
 import { ScrollView, View } from 'react-native';
 import { Text } from '../components/Text';
-import { AmountRow, BusinessNameMissing, DocumentSheet, Party, showAmount } from '../components/DocumentParts';
+import { AmountRow, BusinessNameMissing, DocumentSheet, itemRow, Party, showAmount } from '../components/DocumentParts';
 import { LimeButton } from '../components/LimeButton';
 import { invoiceDocument } from '../../../src/pdf/invoice';
 import { useAppData, useLiveData } from '../lib/app-data';
@@ -22,10 +22,11 @@ export default function InvoicePreviewScreen() {
   return <ScrollView className="flex-1 bg-background" contentContainerClassName="px-4 pt-4 gap-4 pb-8">
     <Stack.Screen options={{ title: `${doc.title} Preview` }}/>
     {!content.profile.name && <BusinessNameMissing document="invoice"/>}
-    <DocumentSheet title={doc.title} logo={doc.logo} meta={`${doc.code}, ${doc.date}`} badge={<Chip variant="soft" color={doc.paid ? 'success' : 'warning'}>{doc.status}</Chip>}>
-        <View className="flex-row gap-4"><Party label="From" lines={doc.from}/><Party label="Bill To" lines={doc.billTo}/></View>
+    <DocumentSheet title={doc.title} logo={doc.logo} meta={[doc.code, doc.date, doc.orderCode].filter(Boolean).join(', ')} badge={<Chip variant="soft" color={doc.paid ? 'success' : 'warning'}>{doc.status}</Chip>}>
+        <View className="flex-row gap-4"><Party label="From" lines={doc.from}/><Party label="Bill To" lines={doc.billTo} logo={doc.customerLogo}/></View>
+        {doc.facts.length > 0 && <View className="gap-1">{doc.facts.map(([label, value]) => <View key={label} className="flex-row justify-between gap-4"><Text className="font-normal text-muted text-sm">{label}</Text><Text className="font-medium text-foreground text-sm">{value}</Text></View>)}</View>}
         <Separator/>
-        <View className="gap-3">{doc.items.map((item, index) => <AmountRow key={index} label={item.description} detail={item.milestone && `Milestone ${item.milestone}`} amount={item.amount}/>)}</View>
+        <View className="gap-3">{doc.items.map((item, index) => <AmountRow key={index} {...itemRow(item)}/>)}</View>
         <Separator/>
         <View className="gap-2">{doc.totals.map((row, index) => <AmountRow key={index} {...row}/>)}</View>
         <View className="flex-row items-end justify-between gap-4">

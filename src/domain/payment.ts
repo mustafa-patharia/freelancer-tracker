@@ -1,4 +1,4 @@
-import { calculatePaidBonus, calculateProjectShare, calculateServiceSubtotal, remainingIn, settleIn } from './invoice'
+import { amountDueIn, calculatePaidBonus, calculateProjectShare, calculateServiceSubtotal, canTakePayment, paymentCredit, remainingIn, settleIn } from './invoice'
 import type { BilledService } from './invoice'
 import { roundDecimal } from './money'
 import type { CalculatedPayment, Currency, Invoice, Payment, PaymentSnapshot, Project } from './types'
@@ -10,6 +10,22 @@ export interface PaymentContext {
   services?: readonly BilledService[]
   /** The payments already recorded on this invoice. */
   payments?: readonly CalculatedPayment[]
+}
+
+/**
+ * What the invoice still expects in `currency`: its balance and any bonus planned on it, or nothing once it
+ * is settled. Money received above this is an extra payment. Null when the invoice cannot be paid in it.
+ */
+export function receiptBalanceIn(invoice: Invoice, payments: readonly CalculatedPayment[], currency: Currency): number | null {
+  const balance = remainingIn(invoice, payments, currency)
+  if (balance === null) return null
+  if (!canTakePayment(invoice, payments)) return 0
+  if (!invoice.bonus_received) return balance
+  const applied = payments.reduce((total, payment) => payment.invoice_id === invoice.id && payment.status === 'Received'
+    ? total + (payment.settled_invoice_ccy ?? 0) : total, 0)
+  const planned = invoice.bonus_received - Math.max(0, applied - invoice.billed_amount)
+  return balance + (currency === invoice.currency ? planned
+    : roundDecimal((amountDueIn(invoice, currency) ?? 0) * planned / invoice.billed_amount))
 }
 
 /**
@@ -27,10 +43,11 @@ export function calculatePaymentSnapshot(payment: Payment, context: PaymentConte
   const applied = earlier.reduce((total, other) => total + (other.settled_invoice_ccy ?? 0), 0)
   const credited = earlier.reduce((total, other) => total + (other.project_credit ?? 0), 0)
 
-  let settled_invoice_ccy = received && payment.amount > 0 ? settleIn(invoice, currency, payment.amount) : null
+  const principal = paymentCredit(payment) - (payment.bonus_amount ?? 0)
+  let settled_invoice_ccy = received && payment.amount > 0 ? settleIn(invoice, currency, principal) : null
   // Paying the exact remainder in the second currency closes the invoice, with no rounding left over.
   if (settled_invoice_ccy != null && applied > 0 && currency !== invoice.currency &&
-      payment.amount === remainingIn(invoice, earlier, currency)) settled_invoice_ccy = invoice.billed_amount - applied
+      principal === remainingIn(invoice, earlier, currency) && principal > 0) settled_invoice_ccy = invoice.billed_amount - applied
 
   const projectCurrency = project && project.id === invoice.project_id ? project.contract_currency : null
   let project_credit = null

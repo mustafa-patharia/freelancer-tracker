@@ -1,10 +1,11 @@
 // @ts-ignore Bun provides bun:test for repository tests.
 import { afterEach, beforeEach, expect, test } from 'bun:test'
-import { billingStages, calculateInvoice, calculateProject, calculateQuotation, canQuote, deliveryDate, invoiceStages, quotationStages, quotationStanding, stepEnds, taxWithin, uninvoicedFee } from '../../domain'
+import { billingStages, calculateInvoice, calculateProject, calculateQuotation, canQuote, deliveryDate, invoiceItems, invoiceStages, quotationStages, quotationStanding, stepEnds, taxWithin, uninvoicedFee, type InvoiceItem } from '../../domain'
 import { createRepositories, openDatabase, runMigrations, setDbDriver, type DbClient } from '..'
 import { makeBackup, restoreBackup } from '../backup'
 import { invoiceDocument, invoicePdf } from '../../pdf/invoice'
 import { quotationDocument, quotationPdf } from '../../pdf/quotation'
+import { withoutTaxColumns } from './oldBackup'
 import { createBunSqliteDriver } from './bunSqliteDriver'
 
 let db: DbClient, r: ReturnType<typeof createRepositories>
@@ -184,7 +185,47 @@ test('the PDFs carry the logo, the schedule and the tax, and print user text saf
   await r.quotations.approve(saved.id, '2026-12-05')
   expect(quotationDocument(content(), '2027-02-02')).toMatchObject({ title: 'Confirmed Quotation', standing: 'Approved on 5 Dec 2026' })
   const invoice = await r.invoices.create({ invoice_date: '2026-12-06', currency: 'INR', pay_to_bank_id: bank.id, customer_id: customer.id, project_id: site.id, billed_amount: 88_500, quote_stages: [`${saved.id}:adv`] })
+  const withLogo = { ...customer, logo_uri: 'data:image/png;base64,AAAA' }
+  expect(quotationPdf({ ...content(), customer: withLogo }, '2026-12-02').html).toContain('class="party-logo" src="data:image/png;base64,AAAA"')
   const bill = { invoice, customer, accounts: [bank], payments: [], project: project(site.id), services: [], profile: { name: 'Alex', business_logo: logo }, quotations: r.quotations.list() }
   expect(invoiceDocument(bill)).toMatchObject({ items: [{ description: 'Website: Advance (QUO-0001)', milestone: '50%', amount: { value: 88_500 } }], totals: [{ label: 'Invoice Total' }, { label: 'Includes GST 18%', amount: { value: 13_500 } }] })
   expect(invoicePdf(bill).html).toContain('<img')
+})
+
+test('one invoice bills products and fractional hours and preserves the lines through edits and backups', async () => {
+  const { customer, bank, project: site } = start()
+  const quoteRow = await quote(site.id, 1_000)
+  const items: InvoiceItem[] = [
+    { description: 'Mounting <kit>', pricing: 'fixed', quantity: 3, unit: 'kits', rate: 1_250 },
+    { description: 'Installation', pricing: 'hourly', quantity: 2.5, unit: '', rate: 2_001 },
+  ]
+  const input = { invoice_date: '2026-12-06', currency: 'INR' as const, pay_to_bank_id: bank.id, customer_id: customer.id, items, billed_amount: 8_753 }
+  await expect(r.invoices.create({ ...input, billed_amount: 8_752 })).rejects.toThrow('must cover')
+  await expect(r.invoices.create({ ...input, items: [{ ...items[0]!, quantity: 0 }] })).rejects.toThrow('positive quantity')
+  const invoice = await r.invoices.create(input)
+  const content = { invoice, customer, accounts: [bank], payments: [], services: [], profile: { name: 'Sample Supply' } }
+  const doc = invoiceDocument(content)
+  expect(doc.items).toMatchObject([
+    { description: 'Mounting <kit>', quantity: '3 kits', rate: { value: 1_250 }, amount: { value: 3_750 } },
+    { description: 'Installation', quantity: '2.5 hours', rate: { value: 2_001 }, amount: { value: 5_003 } },
+  ])
+  expect(doc.balance.value).toBe(input.billed_amount)
+  const { html } = invoicePdf(content)
+  for (const part of ['Quantity', 'Rate', 'Mounting &lt;kit&gt;', '2.5 hours']) expect(html).toContain(part)
+
+  const updated = await r.invoices.update(invoice.id, { items: [{ ...items[0]!, quantity: 2 }, items[1]!] })
+  expect(updated.billed_amount).toBe(7_503)
+  const backup = await makeBackup(db)
+  await restoreBackup(db, backup)
+  expect(invoiceItems(r.invoices.getById(invoice.id)!)).toMatchObject([{ quantity: 2, unit: 'kits' }, { quantity: 2.5, unit: 'hours' }])
+
+  withoutTaxColumns(backup.tables)
+  const invoices = backup.tables.invoices!.map(({ line_items: _items, sales_order_id: _order, ...row }) => row)
+  const vendor_bills = backup.tables.vendor_bills!.map(({ purchase_order_id: _purchase, ...row }) => row)
+  const payments = backup.tables.payments!.map(({ bonus_amount: _bonus, extra_payment_note: _note, ...row }) => row)
+  await restoreBackup(db, { ...backup, version: 18, tables: { ...backup.tables, invoices, vendor_bills, payments } })
+  const legacy = r.invoices.getById(invoice.id)!
+  expect(legacy.billed_amount).toBe(updated.billed_amount)
+  expect(invoiceItems(legacy)).toEqual([])
+  expect(r.quotations.getById(quoteRow.id)).toEqual(quoteRow)
 })

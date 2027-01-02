@@ -1,5 +1,6 @@
 import { formatAmount, formatMoney, HIDDEN_AMOUNT, hideMoney, roundDecimal } from './money'
 import { settleIn, type InvoiceCalculation } from './invoice'
+import { invoiceProjectIds, projectLineShare } from './invoiceItems'
 import type { CalculatedPayment, Invoice, Project, ProjectClassification, ProjectStatus } from './types'
 
 const CLASSIFICATION: Record<ProjectStatus, ProjectClassification> = {
@@ -22,25 +23,40 @@ export function calculateProject(
   const currency = project.contract_currency
   const expected = project.fixed_fee ?? (project.agreed_hours == null || project.rate_per_hour == null
     ? null : roundDecimal(project.agreed_hours * project.rate_per_hour))
-  const linked = invoices.filter(({ invoice }) => invoice.project_id === project.id)
+  const linked = invoices.filter(({ invoice }) => invoiceProjectIds(invoice).includes(project.id))
   const invoiceIds = new Set(linked.map(({ invoice }) => invoice.id))
-  let received = 0
+  const receipts = new Map<string, { settled: number; legacyCredit: number }>()
   for (const payment of payments) {
-    if (payment.status === 'Received' && invoiceIds.has(payment.invoice_id)) received += payment.project_credit ?? 0
+    if (payment.status !== 'Received' || !invoiceIds.has(payment.invoice_id)) continue
+    const totals = receipts.get(payment.invoice_id) ?? { settled: 0, legacyCredit: 0 }
+    receipts.set(payment.invoice_id, { settled: totals.settled + (payment.settled_invoice_ccy ?? 0), legacyCredit: totals.legacyCredit + (payment.project_credit ?? 0) })
   }
+  let received = 0
 
   let approvedShortfall = 0
   let paid_bonus = 0
   let paid_milestone_pct: number | null = null
   for (const { invoice, calculation } of linked) {
     const inProjectCurrency = invoice.currency === currency
+    const receipt = receipts.get(invoice.id)
+    if (invoice.project_id === project.id) received += receipt?.legacyCredit ?? 0
+    else if (inProjectCurrency) received += projectLineShare(invoice, project.id, Math.min(invoice.billed_amount, Math.max(0, receipt?.settled ?? 0)))
     if (inProjectCurrency && calculation.approved_shortfall > 0) {
       // An accepted shortfall closes that part of the project too, in the invoice's own terms.
       const shortfall = settleIn(invoice, calculation.paid_currency, calculation.approved_shortfall)
       const share = invoice.service_ids.length === 0 && !invoice.reimbursement_amount ? 1 : calculation.project_share
-      if (shortfall != null && share != null) approvedShortfall += roundDecimal(shortfall * share)
+      if (shortfall != null) {
+        if (invoice.project_id === project.id && share != null) approvedShortfall += roundDecimal(shortfall * share)
+        else if (invoice.project_id !== project.id) {
+          approvedShortfall += projectLineShare(invoice, project.id, invoice.billed_amount) -
+            projectLineShare(invoice, project.id, Math.max(0, invoice.billed_amount - shortfall))
+        }
+      }
     }
-    if (inProjectCurrency) paid_bonus += calculation.paid_bonus ?? 0
+    if (inProjectCurrency && invoice.project_id === project.id) {
+      // Only the legacy planned bonus was included in the stored project credit.
+      paid_bonus += Math.min(invoice.bonus_received ?? 0, Math.max(0, (receipt?.settled ?? 0) - invoice.billed_amount))
+    }
     if (calculation.paid_milestone_pct != null) {
       paid_milestone_pct = (paid_milestone_pct ?? 0) + calculation.paid_milestone_pct
     }
@@ -73,7 +89,11 @@ export function uninvoicedFee(
   if (expected == null || expected <= 0) return null
   let invoiced = 0
   for (const { invoice, calculation } of invoices) {
-    if (invoice.project_id !== project.id || invoice.currency !== project.contract_currency) continue
+    if (invoice.currency !== project.contract_currency) continue
+    if (invoice.project_id !== project.id) {
+      invoiced += projectLineShare(invoice, project.id, invoice.billed_amount)
+      continue
+    }
     if (invoice.service_ids.length && calculation.service_subtotal == null) continue
     invoiced += invoice.billed_amount - (calculation.service_subtotal ?? 0) - (invoice.reimbursement_amount ?? 0)
   }

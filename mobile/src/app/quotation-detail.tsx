@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Button, Chip, Separator } from 'heroui-native';
 import { ScrollView, View } from 'react-native';
 import { Text } from '../components/Text';
-import { calculateQuotation, formatMoney, itemAmount, quotationStages, stepEnds } from '../../../src/domain';
+import { calculateQuotation, formatMoney, invoiceProjectIds, itemAmount, quotationStages, stepEnds } from '../../../src/domain';
 import { HeaderActions } from '../components/HeaderActions';
 import { LimeButton } from '../components/LimeButton';
 import type { MenuAction } from '../components/MoreMenu';
@@ -25,7 +25,7 @@ export default function QuotationDetail() {
   const money = (value: number) => formatMoney(value, quotation.currency), { subtotal, tax, total } = calculateQuotation(quotation);
   const stages = quotationStages(quotation), siblings = repos.quotations.listByProject(project.id).filter(item => item.kind === 'original' && item.id !== id);
   // An offer that was followed by another, or by an invoice, is only history.
-  const past = !additional && (siblings.some(item => item.status !== 'Declined') || repos.invoices.list().some(invoice => invoice.project_id === project.id));
+  const past = !additional && (siblings.some(item => item.status !== 'Declined') || repos.invoices.list().some(invoice => invoiceProjectIds(invoice).includes(project.id)));
   const revise = () => router.push({ pathname: '/quotation', params: { from: id } });
   const share = () => void form.submit(() => shareQuotation(repos, content));
   const approve = () => confirmApproval(repos, quotation, project.name, save => void form.submit(save));

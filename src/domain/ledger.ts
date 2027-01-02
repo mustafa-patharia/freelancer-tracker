@@ -1,4 +1,4 @@
-import { calculateInvoice, calculatePaidBonus } from './invoice'
+import { calculateInvoice, calculatePaidBonus, paymentCredit, settleIn } from './invoice'
 import type { CalculatedPayment, Currency, CurrencyTotals, Invoice, MinorUnits } from './types'
 import type { LedgerBank, LedgerExpense, LedgerTransfer } from './bankLedger'
 
@@ -60,20 +60,22 @@ export function buildMoneyJournal(input: {
       const settled = payment.settled_invoice_ccy ?? 0
       const upTo = (total: number) => Math.min(invoice.billed_amount, Math.max(0, total))
       const applied = upTo(earlier + settled) - upTo(earlier)
-      const bonus = (calculatePaidBonus(invoice, earlier + settled) ?? 0) - (calculatePaidBonus(invoice, earlier) ?? 0)
+      const explicitBonus = settleIn(invoice, payment.currency, payment.bonus_amount ?? 0) ?? 0
+      const plannedBonus = (calculatePaidBonus(invoice, earlier + settled) ?? 0) - (calculatePaidBonus(invoice, earlier) ?? 0)
+      const bonus = explicitBonus + plannedBonus
       // A voided receipt is undone by its reversal, so it leaves the invoice as open as it was.
       if (payment.voided_at == null) earlier += settled
-      const excess = Math.max(0, settled - applied - bonus)
-      const lines: JournalLine[] = []
+      const excess = Math.max(0, settled - applied - plannedBonus)
+      const lines: JournalLine[] = [debit('tds-receivable', payment.currency, payment.tds_amount ?? 0)]
       if (payment.currency === c) {
         lines.push(debit(bankAccount(payment.bank_account_id), c, payment.amount))
         // A same-currency receipt is exact; excess not explicitly earned stays customer credit.
         lines.push(credit('receivables', c, applied), credit('bonus-revenue', c, bonus),
-          credit('customer-credit', c, payment.amount - applied - bonus))
+          credit('customer-credit', c, paymentCredit(payment) - applied - bonus))
       } else {
         lines.push(debit(bankAccount(payment.bank_account_id), payment.currency, payment.amount),
-          credit('fx-clearing', payment.currency, payment.amount))
-        lines.push(debit('fx-clearing', c, settled), credit('receivables', c, applied),
+          credit('fx-clearing', payment.currency, paymentCredit(payment)))
+        lines.push(debit('fx-clearing', c, settled + explicitBonus), credit('receivables', c, applied),
           credit('bonus-revenue', c, bonus), credit('customer-credit', c, excess))
       }
       post('receipt:' + payment.id, payment.date_received ?? invoice.invoice_date, lines)

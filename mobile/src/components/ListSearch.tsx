@@ -1,11 +1,12 @@
 import { useCallback, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
-import { Button, PressableFeedback, useThemeColor } from 'heroui-native';
+import { PressableFeedback, useThemeColor } from 'heroui-native';
 import { BackHandler, ScrollView } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 import type { FilterChoices, FilterValues } from '../lib/filters';
 import { icons } from '../lib/icons';
 import { SearchFilter } from './SearchFilter';
+import { PillButton } from './SelectionPills';
 
 /** The filter group that shows as quick filters. */
 export const QUICK = 'status';
@@ -25,7 +26,9 @@ export function useListSearch(section: string) {
   return {
     open, query, values, clear, close, setQuery,
     /** A list opened from another screen starts with everything on it. */
-    reset: () => { clear(); setOpen(false); },
+    reset: (target = section, filters?: FilterValues) => {
+      setQuery(''); setOpen(false); setChosen(filters ? { [target]: filters } : {});
+    },
     show: () => setOpen(true),
     setValues: (next: FilterValues) => setChosen(all => ({ ...all, [section]: next })),
     text: query.trim().toLowerCase(),
@@ -72,9 +75,7 @@ function QuickFilters({ search: { values, setValues }, label, groups, count }: P
   return <ScrollView key={label} horizontal showsHorizontalScrollIndicator={false} className="-mx-4 grow-0" contentContainerClassName="gap-2 px-4">
     {[{ value: undefined, label: 'All' }, ...options].map(({ value, label: name }) => {
       const on = value ? chosen.includes(value) : !chosen.length;
-      return <Button key={name} size="sm" variant="outline" accessibilityState={{ selected: on }} className={on ? 'bg-accent border-accent' : 'bg-surface'} onPress={() => setValues({ ...values, [QUICK]: value ? [value] : [] })}>
-        <Button.Label className={on ? 'text-accent-foreground' : 'text-foreground'}>{name} {count(value)}</Button.Label>
-      </Button>;
+      return <PillButton key={name} label={`${name} ${count(value)}`} surface selected={on} onPress={() => setValues({ ...values, [QUICK]: value ? [value] : [] })}/>;
     })}
   </ScrollView>;
 }

@@ -1,12 +1,12 @@
-import { openDatabaseSync } from 'expo-sqlite';
+import { openDatabaseAsync } from 'expo-sqlite';
 import type { DbClient, DbExecutor, DbQueryResult, SqlRow, SqlValue } from '../../../src/data/db';
 import { runMigrations } from '../../../src/data/migrations';
 import { createRepositories } from '../../../src/data/repositories';
 import { changesData, dataChanged } from './live';
 
 // Runs the shared repositories and migrations on expo-sqlite.
-export function openMobileDatabase(name = 'freelancer_tracker.sqlite'): DbClient {
-  const sqlite = openDatabaseSync(name, { useNewConnection: true });
+async function openMobileDatabase(name = 'freelancer_tracker.sqlite'): Promise<DbClient> {
+  const sqlite = await openDatabaseAsync(name, { useNewConnection: true });
   sqlite.execSync('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
 
   // Screens hear about a change only once it is saved, so a rolled back one is never shown.
@@ -70,7 +70,7 @@ export function openMobileDatabase(name = 'freelancer_tracker.sqlite'): DbClient
 let initial: Promise<{ db: DbClient; repos: ReturnType<typeof createRepositories> }> | undefined;
 export function initializeDatabase() {
   initial ??= (async () => {
-    const db = openMobileDatabase();
+    const db = await openMobileDatabase();
     try {
       await runMigrations(db);
       return { db, repos: createRepositories(db) };

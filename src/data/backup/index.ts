@@ -9,18 +9,27 @@ import type { Invoice, Service, ServiceTimeLog } from '../../domain'
 /** Parent-first order; restoration never accepts table/column SQL from the backup. */
 export const BACKUP_TABLES = [
   'settings', 'categories', 'customers', 'bank_accounts', 'projects', 'quotations', 'services', 'service_time_logs',
+  'catalog_items', 'trade_orders', 'stock_adjustments',
   'invoices', 'invoice_services', 'payments', 'expenses', 'fx_rates', 'bank_transfers', 'vendor_bills',
   'bill_payments', 'expense_categories', 'people', 'expense_items', 'money_in',
   'account_checks', 'payment_receipts', 'expense_receipts',
 ] as const
 /** Credentials stay on the device: never written to a backup, never replaced by one. */
 const DEVICE_SETTINGS: readonly unknown[] = ['exchange_api_key', 'ai_connection']
-const OLD_VERSIONS: readonly unknown[] = [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
+const OLD_VERSIONS: readonly unknown[] = [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]
+const COMMERCE_TABLES: readonly string[] = ['catalog_items', 'trade_orders', 'stock_adjustments']
 /** Cash accounts and their switches arrived in version 11. */
 const ACCOUNT_DEFAULTS = { kind: 'bank', use_for_expenses: 1, receive_payments: 1 }
 /** People, money in and account checks arrived in version 15. */
 const PEOPLE_TABLES: readonly string[] = ['people', 'money_in', 'account_checks']
 const PEOPLE_COLUMNS = { for_person_id: null, paid_by_person_id: null }
+/** Due dates, GST, TDS and minimum stock arrived in version 24. */
+export const TAX_COLUMNS: Readonly<Record<string, readonly string[]>> = {
+  invoices: ['due_date', 'gst_rate', 'hsn_sac', 'place_of_supply'], payments: ['tds_amount'],
+  vendor_bills: ['gst_amount', 'vendor_gstin'], expense_items: ['gst_amount', 'vendor_gstin'], catalog_items: ['minimum_stock'],
+}
+const withTaxColumns = (tables: Record<string, SqlRow[]>): Record<string, SqlRow[]> => ({ ...tables, ...Object.fromEntries(Object.entries(TAX_COLUMNS)
+  .map(([table, names]) => [table, tables[table]!.map(row => ({ ...Object.fromEntries(names.map(name => [name, null])), ...row }))])) })
 const VERSION = MIGRATIONS.at(-1)!.version
 export interface Backup {
   format: 'freelancer-tracker-backup'
@@ -55,7 +64,13 @@ export function validateBackup(db: DbExecutor, input: unknown): Backup {
       !(backup.version! < 15 && table === 'expense_items' && col in PEOPLE_COLUMNS) &&
       !(backup.version! < 16 && ((table === 'expense_items' && col === 'billed_amount') || (table === 'money_in' && col === 'expense_id'))) &&
       !(backup.version! < 17 && table === 'customers' && col === 'logo_uri') &&
-      !(backup.version! < 18 && table === 'invoices' && col === 'quote_stages'))
+      !(backup.version! < 18 && table === 'invoices' && col === 'quote_stages') &&
+      !(backup.version! < 19 && table === 'invoices' && col === 'line_items') &&
+      !(backup.version! < 20 && table === 'invoices' && col === 'sales_order_id') &&
+      !(backup.version! < 21 && table === 'vendor_bills' && col === 'purchase_order_id') &&
+      !(backup.version! < 22 && table === 'payments' && col === 'bonus_amount') &&
+      !(backup.version! < 23 && table === 'payments' && col === 'extra_payment_note') &&
+      !(backup.version! < 24 && TAX_COLUMNS[table]?.includes(col)))
     // Receipts arrived in version 10; an older backup simply has none.
     if (table === 'payment_receipts' && backup.version! < 10) continue
     // Expense categories arrived in version 14; an older backup gets the starting ones.
@@ -63,6 +78,7 @@ export function validateBackup(db: DbExecutor, input: unknown): Backup {
     if (PEOPLE_TABLES.includes(table) && backup.version! < 15) continue
     if (table === 'expense_receipts' && backup.version! < 16) continue
     if (table === 'quotations' && backup.version! < 18) continue
+    if (COMMERCE_TABLES.includes(table) && backup.version! < 20) continue
     const rows = backup.tables[table]
     if (!Array.isArray(rows)) throw new Error(`Missing table: ${table}.`)
     for (const row of rows) {
@@ -72,17 +88,21 @@ export function validateBackup(db: DbExecutor, input: unknown): Backup {
   }
   if (backup.version !== VERSION) {
     const customers = backup.tables.customers!.map(row => ({ logo_uri: null, ...row }))
-    const invoices = backup.tables.invoices!.map(row => ({ quote_stages: null, ...row })), quotations: SqlRow[] = []
+    const invoices = backup.tables.invoices!.map(row => ({ quote_stages: null, line_items: null, sales_order_id: null, ...row }))
+    const quotations = backup.tables.quotations ?? []
+    const vendor_bills = backup.tables.vendor_bills!.map(row => ({ purchase_order_id: null, ...row }))
+    const payments = backup.tables.payments!.map(row => ({ bonus_amount: null, extra_payment_note: null, ...row }))
+    const commerce: Record<string, SqlRow[]> = { catalog_items: [], trade_orders: [], stock_adjustments: [] }
     if (backup.version! >= 16) {
-      return { ...backup as Backup, version: VERSION, tables: { ...backup.tables, customers, invoices, quotations } }
+      return { ...backup as Backup, version: VERSION, tables: withTaxColumns({ ...commerce, ...backup.tables, customers, invoices, quotations, vendor_bills, payments }) }
     }
-    const tables: Record<string, SqlRow[]> = {
-      ...backup.tables, customers, invoices, quotations, payment_receipts: backup.tables.payment_receipts ?? [], people: backup.version === 15 ? backup.tables.people! : [],
+    const tables = withTaxColumns({
+      ...backup.tables, ...commerce, customers, invoices, quotations, vendor_bills, payments, payment_receipts: backup.tables.payment_receipts ?? [], people: backup.version === 15 ? backup.tables.people! : [],
       money_in: backup.version === 15 ? backup.tables.money_in!.map(row => ({ ...row, expense_id: null })) : [],
       account_checks: backup.version === 15 ? backup.tables.account_checks! : [], expense_receipts: [],
       expense_categories: backup.version! >= 14 ? backup.tables.expense_categories! : [...DEFAULT_EXPENSE_CATEGORIES],
       expense_items: backup.tables.expense_items!.map(row => ({ category_id: null, ...PEOPLE_COLUMNS, ...row, billed_amount: row.invoice_id == null ? null : row.project_amount! })),
-    }
+    })
     // Versions 12 and 13 only changed sync's own tables and triggers, which are not in a backup.
     if (backup.version! >= 11) return { ...backup as Backup, version: VERSION, tables }
     tables.bank_accounts = tables.bank_accounts!.map(row => ({ ...row, ...ACCOUNT_DEFAULTS }))

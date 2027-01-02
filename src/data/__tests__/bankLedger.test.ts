@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test'
 import { accountReport, bankLedger, calculateMonthlyReport, shortOf, transferReceipt } from '../../domain'
 import { createRepositories, openDatabase, runMigrations, setDbDriver } from '..'
 import { accountBalances, saveCovered } from '../cover'
+import { withoutTaxColumns } from './oldBackup'
 import { createBunSqliteDriver } from './bunSqliteDriver'
 
 test('bank ledger distinguishes equal-currency accounts, expenses, and transfer sides', async () => {
@@ -343,6 +344,10 @@ test('fixed quotes, service snapshots, one pending receipt, hidden banks and tra
     v7.version = 7
     for (const row of v7.tables.customers!) delete row.logo_uri
     for (const row of v7.tables.invoices!) delete row.quote_stages
+    for (const row of v7.tables.invoices!) { delete row.line_items; delete row.sales_order_id }
+    for (const row of v7.tables.vendor_bills!) delete row.purchase_order_id
+    withoutTaxColumns(v7.tables)
+    for (const row of v7.tables.payments!) { delete row.bonus_amount; delete row.extra_payment_note }
     delete v7.tables.expense_categories
     for (const table of ['people', 'money_in', 'account_checks']) delete v7.tables[table]
     for (const row of v7.tables.expense_items!) for (const key of ['category_id', 'for_person_id', 'paid_by_person_id', 'billed_amount']) delete row[key]

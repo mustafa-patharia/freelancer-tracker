@@ -1,6 +1,6 @@
 import { billableAmount } from '../../domain/projectCosts'
 import { saveReceipt } from './paymentReceipts'
-import { CURRENCIES } from '../../domain/index'
+import { CURRENCIES, purchaseGstValues } from '../../domain/index'
 import type { DbClient, DbExecutor } from '../db'
 import { nowIsoUtc, uuidV7 } from '../ids'
 import type { BankAccountRow, CreateExpenseItemInput, ExpenseItemRow, ProjectRow } from '../types'
@@ -33,11 +33,12 @@ export function createExpenseItemsRepository(db: DbClient) {
   }
   function create(input: CreateExpenseItemInput) {
     const record = validate(input)
+    const gst = purchaseGstValues(record, record.amount)
     const now = nowIsoUtc(), id = uuidV7()
     db.execute(`INSERT INTO expense_items (id, expense_date, description, bank_account_id, currency, amount, kind, project_id,
-      cost_treatment, project_amount, project_currency, category_id, for_person_id, paid_by_person_id, invoice_id, created_at, updated_at, deleted_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, NULL)`, [id, record.expense_date, record.description.trim(), record.bank_account_id,
-        record.currency, record.amount, record.kind, record.project_id, record.cost_treatment, record.project_amount, record.project_currency, record.category_id ?? null, record.for_person_id, record.paid_by_person_id, now, now])
+      cost_treatment, project_amount, project_currency, category_id, for_person_id, paid_by_person_id, gst_amount, vendor_gstin, invoice_id, created_at, updated_at, deleted_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, NULL)`, [id, record.expense_date, record.description.trim(), record.bank_account_id,
+        record.currency, record.amount, record.kind, record.project_id, record.cost_treatment, record.project_amount, record.project_currency, record.category_id ?? null, record.for_person_id, record.paid_by_person_id, gst.gst_amount, gst.vendor_gstin, now, now])
     return requireFound(getById(id), 'Expense', id)
   }
   function update(id: string, input: CreateExpenseItemInput) {
@@ -47,6 +48,7 @@ export function createExpenseItemsRepository(db: DbClient) {
       FROM money_in WHERE expense_id = ? AND deleted_at IS NULL`, [id])!
     if (refunds.total && input.for_person_id) throw new Error('Record a repayment for a recoverable expense.')
     const r = validate(input)
+    const gst = purchaseGstValues({ gst_amount: input.gst_amount === undefined ? existing.gst_amount : input.gst_amount, vendor_gstin: input.vendor_gstin === undefined ? existing.vendor_gstin : input.vendor_gstin }, r.amount)
     if (refunds.total) {
       if (r.amount < refunds.total) throw new Error('Refunds cannot be more than the expense.')
       if (r.currency !== existing.currency) throw new Error('Cannot change the currency of an expense with refunds.')
@@ -55,9 +57,9 @@ export function createExpenseItemsRepository(db: DbClient) {
     db.execute('SAVEPOINT expense_update')
     try {
       db.execute(`UPDATE expense_items SET expense_date=?, description=?, bank_account_id=?, currency=?, amount=?, kind=?,
-        project_id=?, cost_treatment=?, project_amount=?, project_currency=?, category_id=?, for_person_id=?, paid_by_person_id=?, updated_at=? WHERE id=? AND deleted_at IS NULL`,
+        project_id=?, cost_treatment=?, project_amount=?, project_currency=?, category_id=?, for_person_id=?, paid_by_person_id=?, gst_amount=?, vendor_gstin=?, updated_at=? WHERE id=? AND deleted_at IS NULL`,
         [r.expense_date, r.description.trim(), r.bank_account_id, r.currency, r.amount, r.kind, r.project_id, r.cost_treatment, r.project_amount, r.project_currency,
-          r.category_id === undefined ? existing.category_id : r.category_id, r.for_person_id, r.paid_by_person_id, nowIsoUtc(), id])
+          r.category_id === undefined ? existing.category_id : r.category_id, r.for_person_id, r.paid_by_person_id, gst.gst_amount, gst.vendor_gstin, nowIsoUtc(), id])
       if (refunds.total && r.kind !== existing.kind) {
         db.execute(`UPDATE money_in SET refund_of = ?, updated_at = MAX(?, COALESCE(strftime('%Y-%m-%dT%H:%M:%fZ', updated_at, '+0.001 seconds'), updated_at)) WHERE expense_id = ? AND deleted_at IS NULL`,
           [r.kind === 'personal' ? 'personal' : 'business', nowIsoUtc(), id])
@@ -90,13 +92,14 @@ export function createExpenseItemsRepository(db: DbClient) {
 }
 
 /** Invoice selection and snapshot live in the invoice transaction. */
-export function selectReimbursements(tx: DbExecutor, ids: readonly string[], invoiceId: string, projectId: string | null, currency: string, markup = 0) {
+export function selectReimbursements(tx: DbExecutor, ids: readonly string[], invoiceId: string, projectId: string | readonly string[] | null, currency: string, markup = 0) {
   if (!Number.isFinite(markup) || markup < 0 || markup > 10) throw new Error('Enter an expense markup between 0 and 1000%.')
+  const projects = typeof projectId === 'string' ? [projectId] : projectId ?? []
   const selected = [...new Set(ids)].map(id => {
     const expense = queryOne<ExpenseItemRow & { refunded: number }>(tx, `SELECT expense_items.*, (SELECT COALESCE(SUM(amount), 0)
       FROM money_in WHERE expense_id = expense_items.id AND deleted_at IS NULL) AS refunded
       FROM expense_items WHERE id = ? AND deleted_at IS NULL`, [id])
-    if (!expense || expense.kind !== 'project' || expense.cost_treatment !== 'excluded' || expense.project_id !== projectId ||
+    if (!expense || expense.kind !== 'project' || expense.cost_treatment !== 'excluded' || !projects.includes(expense.project_id ?? '') ||
         expense.project_currency !== currency || expense.project_amount == null || (expense.invoice_id && expense.invoice_id !== invoiceId))
       throw new Error('Reimbursable expense is unavailable, billed elsewhere, or belongs to another project.')
     const billed = expense.invoice_id ? expense.billed_amount ?? expense.project_amount : billableAmount(expense, expense.refunded, markup)

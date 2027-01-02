@@ -21,6 +21,7 @@ import { useAutoSync } from '../lib/sync';
 import { HIDE_AMOUNTS_KEY, hideAmountsOnLeave, setHideOnOpen } from '../lib/privacy';
 import { APPEARANCE_KEY, applyAppearance, paintWindow } from '../lib/theme';
 import { useWidgetSnapshots } from '../lib/widget-snapshots';
+import { NotificationTaps, useReminders } from '../lib/notifications';
 
 export default function RootLayout() {
   const background = String(useThemeColor('background'));
@@ -36,6 +37,7 @@ export default function RootLayout() {
   const [data, setData] = useState<AppData>();
   useAutoSync(data?.db);
   useWidgetSnapshots(data);
+  useReminders(data);
   const [lockEnabled,setLockEnabled]=useState(false);
   const [locked,setLocked]=useState(false);
   // Until the first unlock no screen is mounted; later locks keep unsaved forms alive under the cover.
@@ -90,6 +92,10 @@ export default function RootLayout() {
               <Stack.Screen name="invoice-picker" options={{ title: 'Select Invoice' }} />
               <Stack.Screen name="service-picker" options={{ title: 'Select Service' }} />
               <Stack.Screen name="reports" options={{ title: 'Reports' }} />
+              <Stack.Screen name="report" options={{ title: 'Report' }} />
+              <Stack.Screen name="tax-details" options={{ title: 'Tax Details' }} />
+              <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
+              <Stack.Screen name="notification" options={{ title: 'Reminder' }} />
               <Stack.Screen name="lists" options={{ title: 'Lists' }} />
               <Stack.Screen name="categories" options={{ title: 'Project Categories' }} />
               <Stack.Screen name="expense-categories" options={{ title: 'Expense Categories' }} />
@@ -110,6 +116,8 @@ export default function RootLayout() {
               <Stack.Screen name="expense-detail" options={{ title: 'Expense' }} />
               <Stack.Screen name="unbilled-expenses" options={{ title: 'Unbilled Expenses' }} />
               <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+              <Stack.Screen name="customization" options={{ title: 'Customization' }} />
+              <Stack.Screen name="data-storage" options={{ title: 'Data & Storage' }} />
               <Stack.Screen name="preferences" options={{ title: 'Tracking Preferences' }} />
               <Stack.Screen name="exchange-rates" options={{ title: 'Exchange Rates' }} />
               <Stack.Screen name="appearance" options={{ title: 'Appearance' }} />
@@ -125,6 +133,10 @@ export default function RootLayout() {
               <Stack.Screen name="legacy-expense" options={{ title: 'Historical Expense' }} />
               <Stack.Screen name="customers" options={{ title: 'Customers' }} />
               <Stack.Screen name="customer" options={{ title: 'Customer' }} />
+              <Stack.Screen name="catalog" options={{ title: 'Catalog & Inventory' }} />
+              <Stack.Screen name="catalog-item" options={{ title: 'Catalog Item' }} />
+              <Stack.Screen name="orders" options={{ title: 'Orders' }} />
+              <Stack.Screen name="order" options={{ title: 'Order' }} />
               <Stack.Screen name="project" options={{ title: 'Project' }} />
               <Stack.Screen name="project-detail" options={{title:'Project Details'}}/>
               <Stack.Screen name="quotation" options={{title:'Quotation'}}/>
@@ -144,14 +156,15 @@ export default function RootLayout() {
               <Stack.Screen name="payment" options={{ title: 'Payment' }} />
               <Stack.Screen name="business" options={{ title: 'Business Details' }} />
             </Stack>}
+            {(opened||!locked)&&<NotificationTaps/>}
             <PopUps/>
             <Modal visible={locked} animationType="none" onRequestClose={()=>{}} statusBarTranslucent={false}>
               <View className="flex-1 bg-background items-center justify-center gap-4 p-8" accessibilityViewIsModal>
                 <SvgXml xml={mark.xml} width={112} height={112}/>
-                <Text accessibilityRole="header" className="font-display text-foreground text-3xl text-center">Toucan</Text>
+                <Text accessibilityRole="header" className="font-display text-foreground text-3xl text-center">SYMBI</Text>
                 <Text className="font-normal text-muted text-center">Unlock with your device credentials.</Text>
                 {!!lockError&&<Alert status="danger"><Alert.Content><Alert.Description>{lockError}</Alert.Description></Alert.Content></Alert>}
-                <Button isDisabled={unlocking} onPress={()=>{setUnlocking(true);setLockError('');authenticateDevice('Unlock Toucan').then(()=>{setOpened(true);setLocked(false);},e=>setLockError(e instanceof Error?e.message:'Authentication failed.')).finally(()=>setUnlocking(false));}}>{unlocking?'Authenticating…':'Unlock'}</Button>
+                <Button isDisabled={unlocking} onPress={()=>{setUnlocking(true);setLockError('');authenticateDevice('Unlock SYMBI').then(()=>{setOpened(true);setLocked(false);},e=>setLockError(e instanceof Error?e.message:'Authentication failed.')).finally(()=>setUnlocking(false));}}>{unlocking?'Authenticating…':'Unlock'}</Button>
               </View>
             </Modal>
           </SecurityContext.Provider>

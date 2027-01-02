@@ -172,7 +172,7 @@ test('the update to people keeps every earlier expense as it was, and still queu
     const before = old.execute('SELECT * FROM expense_items ORDER BY id').rows._array.map(row => ({ ...row }))
     await MIGRATIONS.find(step => step.version === 15)!.apply(old)
     expect(old.execute('SELECT * FROM expense_items ORDER BY id').rows._array.map(row => ({ ...row }))).toEqual(before.map(row => ({ ...row, for_person_id: null, paid_by_person_id: null })))
-    await MIGRATIONS.find(step => step.version === 16)!.apply(old)
+    for (const step of MIGRATIONS.filter(item => item.version > 15)) step.apply(old)
     old.execute('DELETE FROM sync_queue')
     const repos = createRepositories(old)
     expect(accountBalances(old, repos).get('b')).toBe(600)

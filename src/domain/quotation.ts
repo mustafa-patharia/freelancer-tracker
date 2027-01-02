@@ -1,4 +1,5 @@
 import { roundDecimal } from './money'
+import { invoiceItemAmount } from './invoiceItems'
 import type { Currency, Invoice, MinorUnits, ProjectStatus } from './types'
 
 export const QUOTATION_STATUSES = ['Draft', 'Sent', 'Approved', 'Declined'] as const
@@ -6,7 +7,7 @@ export type QuotationStatus = typeof QUOTATION_STATUSES[number]
 /** `additional` is work asked for after a project started. The approved original is never changed by it. */
 export type QuotationKind = 'original' | 'additional'
 
-export interface QuotationItem { id: string; description: string; quantity: number; unit: string; rate: MinorUnits }
+export interface QuotationItem { id: string; description: string; quantity: number; unit: string; rate: MinorUnits; discount_pct?: number }
 /** A part of the price that is invoiced on its own, as a percentage of the total. */
 export interface QuotationStage { id: string; label: string; pct: number }
 /** A step of the delivery, with the days it takes. */
@@ -36,7 +37,7 @@ export interface Quotation {
   approved_on: string | null
 }
 
-export const itemAmount = (item: Pick<QuotationItem, 'quantity' | 'rate'>): MinorUnits => roundDecimal(item.quantity * item.rate)
+export const itemAmount = invoiceItemAmount
 
 export function calculateQuotation({ items, discount, tax_pct }: Pick<Quotation, 'items' | 'discount' | 'tax_pct'>) {
   const subtotal = items.reduce((sum, item) => sum + itemAmount(item), 0)

@@ -1,4 +1,5 @@
 import { Dropdown } from '../components/Dropdown';
+import { PillTrack } from '../components/SelectionPills';
 import { AccountUses, type AccountUse } from '../components/AccountUses';
 import { FormScroll } from '../components/FormScroll';
 import { Input } from '../components/inputs';
@@ -42,9 +43,9 @@ export default function AccountFormScreen() {
   }
   return <FormScroll className="flex-1 bg-background" contentContainerClassName="px-4 pt-4 gap-4 pb-8">
     <Stack.Screen options={{ title: account ? cash ? 'Edit Cash' : 'Edit Bank Account' : 'New Account' }} />
-    {!account && <Tabs value={kind} onValueChange={value => setKind(value as AccountKind)}><Tabs.List className="self-stretch rounded-full overflow-hidden"><Tabs.Indicator className="rounded-full"/>
+    {!account && <Tabs value={kind} onValueChange={value => setKind(value as AccountKind)}><PillTrack>
       {([['bank', 'Bank Account'], ['cash', 'Cash']] as const).map(([value, label]) => <Tabs.Trigger key={value} value={value} className="flex-1 h-11"><Tabs.Label>{label}</Tabs.Label></Tabs.Trigger>)}
-    </Tabs.List></Tabs>}
+    </PillTrack></Tabs>}
     <Card><Card.Body className="gap-4">
       {cash ? <TextField isRequired><Label>Name</Label><Input value={values.bank_name} onChangeText={value => change('bank_name', value)} placeholder="Wallet, Office Cash" editable={!busy} /></TextField>
         : bankFields.map(([key, label]) => <TextField key={key} isRequired={key !== 'nickname'}><Label>{label}</Label>

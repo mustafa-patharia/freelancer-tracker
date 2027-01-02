@@ -3,14 +3,25 @@ import { Text } from './Text';
 import { SvgXml } from 'react-native-svg';
 import { onDarkArt } from '../lib/art';
 import { useDark } from '../lib/theme';
+import { bankPatterns } from '../lib/patterns';
 
 /** The drawing in shades that stand out from the card behind it. */
 export function useArt(xml: string) { return useDark() ? onDarkArt(xml) : xml; }
 
 /** The large animal panel and heading shared by onboarding and finished steps. */
-export function Illustration({ xml, short = false }: { xml: string; short?: boolean }) {
-  return <View className={'w-full items-center justify-center rounded-3xl bg-surface ' + (short ? 'h-56' : 'h-80')} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-    <SvgXml xml={useArt(xml)} width="84%" height="84%"/>
+const ILLUSTRATION_TONES = { plain: 'bg-surface', sage: 'bg-surface', lime: 'bg-tint-lime', orange: 'bg-tint-orange' };
+const sagePattern = bankPatterns[0]!.replace(/#1D2D2C/g, '#A2C28A').replace(/#162222/g, '#789B67');
+export type IllustrationTone = keyof typeof ILLUSTRATION_TONES;
+
+export function Illustration({ xml, short = false, compact = false, tone = 'plain' }: { xml: string; short?: boolean; compact?: boolean; tone?: IllustrationTone }) {
+  const size = compact ? 'size-20' : short ? 'w-full h-56' : 'w-full h-80';
+  return <View className={`items-center justify-center overflow-hidden rounded-3xl ${size} ${ILLUSTRATION_TONES[tone]}`} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+    {tone === 'sage' && <View pointerEvents="none" className="absolute right-0 bottom-0 z-0 opacity-25">
+      <SvgXml xml={sagePattern} width={compact ? 32 : 112} height={compact ? 26 : 90}/>
+    </View>}
+    <View className="relative z-10 w-full h-full items-center justify-center">
+      <SvgXml xml={useArt(xml)} width="84%" height="84%"/>
+    </View>
   </View>;
 }
 

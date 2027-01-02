@@ -7,6 +7,7 @@ import { readWorkbook } from '../import'
 import { runMigrations } from '../migrations'
 import { createRepositories, type Repositories } from '../repositories'
 import { MAX_RECEIPT_BYTES } from '../repositories/paymentReceipts'
+import { withoutTaxColumns } from './oldBackup'
 import { createBunSqliteDriver } from './bunSqliteDriver'
 
 let db: DbClient
@@ -78,6 +79,10 @@ test('backups carry receipts but never the API key, and older backups still rest
   beforeCash.version = 10
   for (const row of beforeCash.tables.customers!) delete row.logo_uri
   for (const row of beforeCash.tables.invoices!) delete row.quote_stages
+  for (const row of beforeCash.tables.invoices!) { delete row.line_items; delete row.sales_order_id }
+  for (const row of beforeCash.tables.vendor_bills!) delete row.purchase_order_id
+  withoutTaxColumns(beforeCash.tables)
+  for (const row of beforeCash.tables.payments!) { delete row.bonus_amount; delete row.extra_payment_note }
   for (const row of beforeCash.tables.bank_accounts!) for (const key of ['kind', 'use_for_expenses', 'receive_payments']) delete row[key]
   const old = JSON.parse(JSON.stringify(beforeCash)) as typeof beforeCash
   await restoreBackup(db, beforeCash)

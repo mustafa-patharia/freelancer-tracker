@@ -1,6 +1,8 @@
 import {
   calculatePaymentSnapshot,
   calculateService,
+  paymentCredit,
+  receiptBalanceIn,
   validateInvoicePayment,
   validatePayment,
 } from '../../domain/index'
@@ -21,7 +23,7 @@ import { saveReceipt } from './paymentReceipts'
 
 // Columns the app no longer reads (rates, home amounts, credit override) stay in the table, unused.
 const COLUMNS = `id, code, invoice_id, date_received, payer, bank_account_id, amount, status, currency,
-  settled_invoice_ccy, project_credit, reverses_payment_id, voided_at, void_reason, created_at, updated_at, deleted_at`
+  settled_invoice_ccy, project_credit, bonus_amount, tds_amount, extra_payment_note, reverses_payment_id, voided_at, void_reason, created_at, updated_at, deleted_at`
 
 function paymentsWhere(executor: DbExecutor, where: string, params: (string | number)[]): PaymentRow[] {
   return queryAll<PaymentRow>(executor, `SELECT ${COLUMNS} FROM payments WHERE ${where}`, params)
@@ -49,7 +51,8 @@ function getInvoiceForPayment(executor: DbExecutor, invoiceId: string): InvoiceR
 function buildSnapshotAndValidate(
   executor: DbExecutor,
   candidate: Payment,
-): PaymentSnapshot {
+  note?: string | null,
+): PaymentSnapshot & { bonus_amount: number | null; extra_payment_note: string | null } {
   const invoice = getInvoiceForPayment(executor, candidate.invoice_id)
   const bank = requireFound(
     queryOne<BankAccountRow>(
@@ -94,10 +97,19 @@ function buildSnapshotAndValidate(
   }
 
   const payments = paymentsWhere(executor, 'invoice_id = ? AND id <> ? AND deleted_at IS NULL', [invoice.id, candidate.id])
-  const invoiceErrors = validateInvoicePayment(invoice, payments)
+  const received = candidate.status === 'Received'
+  // Money that has arrived is always recorded. Nothing more can be expected on a paid invoice.
+  const invoiceErrors = received ? [] : validateInvoicePayment(invoice, payments)
   if (invoiceErrors.length > 0) throw new Error(invoiceErrors[0])
+  const expected = received ? receiptBalanceIn(invoice, payments, bank.currency) : null
+  const tds = candidate.tds_amount ?? 0
+  if (!Number.isSafeInteger(tds) || tds < 0) throw new Error('Enter a positive TDS amount.')
+  if (tds && !received) throw new Error('Record TDS when the payment is received.')
+  if (tds && bank.currency !== 'INR') throw new Error('TDS is recorded on payments in INR.')
+  if (expected !== null && tds > expected) throw new Error('TDS cannot be more than the invoice balance.')
+  const bonus_amount = expected === null ? null : Math.max(0, candidate.amount + tds - expected) || null
 
-  const snapshot = calculatePaymentSnapshot(candidate, {
+  const snapshot = calculatePaymentSnapshot({ ...candidate, bonus_amount }, {
     invoice,
     bank_currency: bank.currency,
     project,
@@ -118,7 +130,7 @@ function buildSnapshotAndValidate(
     throw new Error(messages.join(' '))
   }
 
-  return snapshot
+  return { ...snapshot, bonus_amount, extra_payment_note: bonus_amount ? note?.trim() || null : null }
 }
 
 export function createPaymentsRepository(db: DbClient) {
@@ -149,18 +161,19 @@ export function createPaymentsRepository(db: DbClient) {
         bank_account_id: input.bank_account_id,
         amount: input.amount,
         status: input.status,
+        tds_amount: input.tds_amount || null,
         reverses_payment_id: null,
       }
 
-      const snapshot = buildSnapshotAndValidate(tx, candidate)
+      const snapshot = buildSnapshotAndValidate(tx, candidate, input.extra_payment_note)
       const persistSnapshot = candidate.status === 'Received'
 
       tx.execute(
         `INSERT INTO payments (
           id, code, invoice_id, date_received, payer, bank_account_id, amount, status, currency,
-          settled_invoice_ccy, project_credit, reverses_payment_id,
+          settled_invoice_ccy, project_credit, bonus_amount, tds_amount, extra_payment_note, reverses_payment_id,
           voided_at, void_reason, created_at, updated_at, deleted_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, ?, NULL)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, ?, NULL)`,
         [
           candidate.id,
           candidate.code,
@@ -173,6 +186,9 @@ export function createPaymentsRepository(db: DbClient) {
           snapshot.currency,
           persistSnapshot ? snapshot.settled_invoice_ccy : null,
           persistSnapshot ? snapshot.project_credit : null,
+          snapshot.bonus_amount,
+          candidate.tds_amount ?? null,
+          snapshot.extra_payment_note,
           now,
           now,
         ],
@@ -205,10 +221,11 @@ export function createPaymentsRepository(db: DbClient) {
         bank_account_id: patch.bank_account_id ?? existing.bank_account_id,
         amount: patch.amount ?? existing.amount,
         status: patch.status ?? existing.status,
+        tds_amount: patch.tds_amount || null,
         reverses_payment_id: existing.reverses_payment_id ?? null,
       }
 
-      const snapshot = buildSnapshotAndValidate(tx, candidate)
+      const snapshot = buildSnapshotAndValidate(tx, candidate, patch.extra_payment_note)
       const persistSnapshot = candidate.status === 'Received'
 
       tx.execute(
@@ -221,6 +238,9 @@ export function createPaymentsRepository(db: DbClient) {
           currency = ?,
           settled_invoice_ccy = ?,
           project_credit = ?,
+          bonus_amount = ?,
+          tds_amount = ?,
+          extra_payment_note = ?,
           updated_at = ?
         WHERE id = ? AND deleted_at IS NULL`,
         [
@@ -232,6 +252,9 @@ export function createPaymentsRepository(db: DbClient) {
           snapshot.currency,
           persistSnapshot ? snapshot.settled_invoice_ccy : null,
           persistSnapshot ? snapshot.project_credit : null,
+          snapshot.bonus_amount,
+          candidate.tds_amount ?? null,
+          snapshot.extra_payment_note,
           now,
           id,
         ],
@@ -292,9 +315,9 @@ export function createPaymentsRepository(db: DbClient) {
       tx.execute(
         `INSERT INTO payments (
           id, code, invoice_id, date_received, payer, bank_account_id, amount, status, currency,
-          settled_invoice_ccy, project_credit, reverses_payment_id,
+          settled_invoice_ccy, project_credit, bonus_amount, tds_amount, reverses_payment_id,
           voided_at, void_reason, created_at, updated_at, deleted_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'Received', ?, ?, ?, ?, NULL, NULL, ?, ?, NULL)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'Received', ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, NULL)`,
         [
           reversalId,
           reversalCode,
@@ -306,13 +329,15 @@ export function createPaymentsRepository(db: DbClient) {
           original.currency,
           negate(original.settled_invoice_ccy),
           negate(original.project_credit),
+          negate(original.bonus_amount),
+          negate(original.tds_amount),
           original.id,
           now,
           now,
         ],
       )
 
-      tx.execute(
+      if (paymentCredit(original) !== original.bonus_amount) tx.execute(
         'UPDATE invoices SET short_pay_approved_at = NULL, short_pay_amount = NULL, updated_at = ? WHERE id = ?',
         [now, original.invoice_id],
       )

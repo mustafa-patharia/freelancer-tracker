@@ -1,6 +1,7 @@
 import type { DbClient, DbExecutor, SqlRow, SqlValue } from '../db'
 import { nowIsoUtc } from '../ids'
 import { MIGRATIONS } from '../migrations'
+import { TAX_COLUMNS } from '../backup'
 import { PHONE_SETTINGS, SYNC_KEYS, type SyncTable } from '../migrations/012_sync_queue'
 import { seedExpenseCategories } from '../migrations/014_expense_categories'
 import { withoutPaymentGuards } from '../paymentGuards'
@@ -99,6 +100,12 @@ function checked(row: RemoteRow, columns: Set<string>): SqlRow {
     if (table === 'expense_items') data.billed_amount = data.invoice_id == null ? null : data.project_amount ?? null
     if (table === 'money_in') data.expense_id = null
   }
+  if (row.schema_version < 19 && table === 'invoices') data.line_items = null
+  if (row.schema_version < 20 && table === 'invoices') data.sales_order_id = null
+  if (row.schema_version < 21 && table === 'vendor_bills') data.purchase_order_id = null
+  if (row.schema_version < 22 && table === 'payments') data.bonus_amount = null
+  if (row.schema_version < 23 && table === 'payments') data.extra_payment_note = null
+  if (row.schema_version < 24) for (const column of TAX_COLUMNS[table] ?? []) data[column] = null
   return data
 }
 
@@ -108,7 +115,7 @@ function after(updated: SqlValue | undefined): string {
   return last >= Date.parse(now) ? new Date(last + 1).toISOString() : now
 }
 
-const CODED: Partial<Record<SyncTable, string>> = { customers: 'Customer', bank_accounts: 'Account', services: 'Service', quotations: 'Quotation', invoices: 'Invoice', payments: 'Payment' }
+const CODED: Partial<Record<SyncTable, string>> = { customers: 'Customer', bank_accounts: 'Account', services: 'Service', quotations: 'Quotation', catalog_items: 'Catalog item', trade_orders: 'Order', invoices: 'Invoice', payments: 'Payment' }
 const NAMED: Partial<Record<SyncTable, string>> = { customers: 'client_name', projects: 'name', people: 'name' }
 /** Only one live row may hold each of these, so the newer one stays. */
 const SINGLE: Partial<Record<SyncTable, { columns: string[]; what: string; when?: (row: SqlRow) => boolean; and?: string }[]>> = {
@@ -162,6 +169,13 @@ function settleClashes(tx: DbExecutor, table: SyncTable, row: SqlRow, notes: str
       const name = freeName(tx, table, named, String(next[named]))
       notes.push(`"${next[named]}" was added on two phones. The later one is now "${name}".`)
       change(givesWay(local) ? local : null, { [named]: name })
+    }
+  }
+  if (table === 'invoices' && next.deleted_at == null && next.sales_order_id != null) {
+    const local = mine('sales_order_id = ? AND deleted_at IS NULL', [next.sales_order_id])
+    if (local) {
+      notes.push('Two invoices were linked to the same sales order. The later invoice was detached from the order.')
+      change(givesWay(local) ? local : null, { sales_order_id: null })
     }
   }
   for (const rule of SINGLE[table] ?? []) {

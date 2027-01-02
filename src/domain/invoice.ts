@@ -2,6 +2,9 @@ import { roundDecimal } from './money'
 import type { CalculatedPayment, Currency, Invoice, MinorUnits } from './types'
 import type { InvoiceStatus } from './types'
 
+/** What a payment settles: the money that arrived and any TDS kept back from it. */
+export const paymentCredit = (payment: Pick<CalculatedPayment, 'amount' | 'tds_amount'>): MinorUnits => payment.amount + (payment.tds_amount ?? 0)
+
 export interface BilledService {
   id: string
   currency: Currency
@@ -83,7 +86,7 @@ function invoiceSettlement(invoice: Invoice, payments: readonly CalculatedPaymen
   )
   const applied = received.reduce((total, payment) => total + (payment.settled_invoice_ccy ?? 0), 0)
   const currencies = new Set(received
-    .filter(payment => payment.reverses_payment_id == null && payment.voided_at == null)
+    .filter(payment => payment.reverses_payment_id == null && payment.voided_at == null && paymentCredit(payment) !== payment.bonus_amount)
     .map(payment => payment.currency))
   if (currencies.size > 1) {
     return {
@@ -95,7 +98,7 @@ function invoiceSettlement(invoice: Invoice, payments: readonly CalculatedPaymen
   const due = amountDueIn(invoice, paid_currency) ?? invoice.billed_amount
   const paid = received
     .filter(payment => payment.currency === paid_currency)
-    .reduce((total, payment) => total + payment.amount, 0)
+    .reduce((total, payment) => total + paymentCredit(payment) - (payment.bonus_amount ?? 0), 0)
   const receivable = Math.max(0, due - paid)
   const unsettled = received.some(payment => payment.amount > 0 && payment.settled_invoice_ccy == null)
   return { applied, receivable, paid_currency, unsettled }
@@ -135,9 +138,12 @@ export function calculateInvoice(
     ? 'PAID'
     : applied > 0 ? 'PARTIALLY PAID' : unsettled ? 'RECEIVED' : 'UNPAID'
   const paid_milestone_pct = status === 'PAID' && invoice.project_id != null ? invoice.invoice_pct : null
-  const paid_bonus = calculatePaidBonus(invoice, applied)
+  const planned = calculatePaidBonus(invoice, applied)
+  const actual = payments.reduce((sum, payment) => payment.invoice_id === invoice.id && payment.status === 'Received'
+    ? sum + (settleIn(invoice, payment.currency, payment.bonus_amount ?? 0) ?? 0) : sum, 0)
+  const paid_bonus = actual ? (planned ?? 0) + actual : planned
   const service_subtotal = calculateServiceSubtotal(invoice, services)
-  const project_share = calculateProjectShare(invoice, service_subtotal, paid_bonus)
+  const project_share = calculateProjectShare(invoice, service_subtotal, planned)
   const pdf_title = status === 'PAID' ? 'Payment Receipt' : 'Invoice'
   return {
     applied, receivable, paid_currency, approved_shortfall, status, paid_milestone_pct, paid_bonus,

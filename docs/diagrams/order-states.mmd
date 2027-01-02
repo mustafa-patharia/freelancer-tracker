@@ -1,0 +1,14 @@
+%% title: Purchase and sales order status transitions
+flowchart TB
+  draft["i:pencil <b>Draft</b><br/><span class='s'>Goods or services · quantities and rates</span>"]:::grey
+  confirmed["i:clipboard-check <b>Confirmed</b><br/><span class='s'>Order is ready to receive or fulfill</span>"]:::sky
+  completed["i:circle-check <b>Completed</b><br/><span class='s'>Receive a purchase order or fulfill a sales order</span>"]:::mint
+  cancelled["i:circle-x <b>Cancelled</b><br/><span class='s'>No stock movement</span>"]:::peach
+  bill["i:receipt <b>Vendor bill</b><br/><span class='s'>Optional from a purchase order</span>"]:::lav
+  invoice["i:file-text <b>Customer invoice</b><br/><span class='s'>Optional from a sales order</span>"]:::lav
+  draft -- "Cancel" --> cancelled
+  draft -- "Confirm" --> confirmed
+  confirmed -- "Cancel" --> cancelled
+  confirmed -- "Receive or fulfill" --> completed
+  confirmed -- "Record bill" --> bill
+  confirmed -- "Create invoice" --> invoice

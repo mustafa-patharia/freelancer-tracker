@@ -23,7 +23,7 @@ export default function CustomerScreen() {
 
   return <FormScroll className="flex-1 bg-background" contentContainerClassName="px-4 pt-4 gap-4 pb-8">
     <Stack.Screen options={{title:row?'Edit Customer':'New Customer'}}/>
-    <LogoCard title="Customer Logo" name={form.values.client_name} logo={form.values.logo_uri} onChange={logo => form.change('logo_uri', logo)} form={form}/>
+    <LogoCard owner="Customer" logo={form.values.logo_uri} onChange={logo => form.change('logo_uri', logo)} form={form}/>
     <Card><Card.Body className="gap-4">{fields.map(([key,label]) => key==='billing_address'?<AddressField key={key} label={label} value={form.values[key]} onChange={value=>form.change(key,value)}/>:key==='mobile'?<PhoneField key={key} label={label} value={form.values[key]} onChange={value=>form.change(key,value)}/>:key==='website'?<WebsiteField key={key} label={label} value={form.values[key]} onChange={value=>form.change(key,value)}/>:<TextField key={key} isRequired={key==='client_name'}><Label>{label}</Label>
       <Input value={form.values[key]} keyboardType={key==='billing_email'?'email-address':'default'} autoCapitalize={key==='billing_email'?'none':'sentences'} onChangeText={value=>form.change(key,value)}/>
       </TextField>)}</Card.Body></Card>

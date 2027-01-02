@@ -12,7 +12,7 @@ VERSION=$(node -p "require('./app.json').expo.version")
 # The version stays the same until a release. Every build takes the next build number, which is what lets a phone update.
 BUILD=$(( $(node -p "require('./app.json').expo.android.versionCode") + 1 ))
 sed -i '' "s/\"versionCode\": [0-9]*/\"versionCode\": $BUILD/" app.json
-APK="Toucan_v${VERSION}_build$BUILD.apk"
+APK="SYMBI_v${VERSION}_build$BUILD.apk"
 
 # Keeps the last build's compiled code, so only changes are rebuilt (Expo wipes it by default).
 # Run with CLEAN=1 after removing a native package or changing plugins or permissions in app.json.

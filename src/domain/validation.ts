@@ -1,17 +1,17 @@
 import { canTakePayment, payableCurrencies } from './invoice'
 import { calculateService } from './service'
 import type {
-  CalculatedPayment, Currency, Invoice, MinorUnits, PaymentStatus, Project, Service, ServiceTimeLog,
+  CalculatedPayment, Currency, Invoice, InvoiceItem, MinorUnits, PaymentStatus, Project, Service, ServiceTimeLog,
 } from './types'
 
 export function validateInvoiceLinks(
-  invoice: Pick<Invoice, 'id' | 'customer_id' | 'project_id' | 'service_ids'>,
+  invoice: Pick<Invoice, 'id' | 'customer_id' | 'project_id' | 'service_ids'> & { items?: readonly InvoiceItem[] },
   project: Pick<Project, 'id' | 'customer_id'> | null,
   services: readonly Pick<Service, 'id' | 'customer_id'>[],
   existingInvoices: readonly Pick<Invoice, 'id' | 'service_ids'>[],
 ): string[] {
-  if (invoice.project_id == null && !invoice.service_ids.length) {
-    return ['Choose at least one project or service.']
+  if (invoice.project_id == null && !invoice.service_ids.length && !invoice.items?.length) {
+    return ['Add an item or select a project or service.']
   }
   if (invoice.project_id != null && project?.id !== invoice.project_id) return ['Check the selected project.']
   const serviceIds = new Set(invoice.service_ids)

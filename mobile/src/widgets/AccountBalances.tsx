@@ -15,4 +15,4 @@ const AccountBalances = ({ summary }: { summary: string }) => {
   );
 };
 
-export default createWidget('AccountBalances', AccountBalances, { summary: 'Open Toucan' });
+export default createWidget('AccountBalances', AccountBalances, { summary: 'Open SYMBI' });

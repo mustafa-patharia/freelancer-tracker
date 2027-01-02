@@ -18,6 +18,7 @@ import { createSettingsRepository } from './settings'
 import { createPeopleRepository } from './people'
 import { createMoneyInRepository } from './moneyIn'
 import { createAccountChecksRepository } from './accountChecks'
+import { createCatalogRepository, createTradeOrdersRepository } from './commerce'
 
 export { createSettingsRepository, getHomeCurrency, HOME_CURRENCY_KEY, openingSavingsKey, getLegacyOpeningBalance, listLegacyOpeningBalances } from './settings'
 export { createCategoriesRepository } from './categories'
@@ -47,6 +48,8 @@ export function createRepositories(db: DbClient) {
     expenseItems: createExpenseItemsRepository(db),
     projects: createProjectsRepository(db),
     quotations: createQuotationsRepository(db),
+    catalog: createCatalogRepository(db),
+    orders: createTradeOrdersRepository(db),
     services: createServicesRepository(db),
     serviceTimeLogs: createServiceTimeLogsRepository(db),
     invoices: createInvoicesRepository(db),

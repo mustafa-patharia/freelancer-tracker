@@ -15,4 +15,4 @@ const InvoicesToCollect = ({ summary }: { summary: string }) => {
   );
 };
 
-export default createWidget('InvoicesToCollect', InvoicesToCollect, { summary: 'Open Toucan' });
+export default createWidget('InvoicesToCollect', InvoicesToCollect, { summary: 'Open SYMBI' });

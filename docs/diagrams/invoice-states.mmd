@@ -1,0 +1,12 @@
+%% title: Customer invoice status transitions
+flowchart TB
+  inputs["i:file-plus <b>Create invoice</b><br/><span class='s'>One-off items, catalog, project, quote or sales order</span>"]:::grey
+  unpaid["i:clock <b>Unpaid</b><br/><span class='s'>Discounted total is due</span>"]:::yellow
+  partial["i:credit-card <b>Partially Paid</b><br/><span class='s'>Some of the balance has settled</span>"]:::sky
+  paid["i:circle-check <b>Paid</b><br/><span class='s'>Balance settled · receipt available</span>"]:::mint
+  review["i:search <b>Received</b><br/><span class='s'>Payment recorded but not yet applied</span>"]:::lav
+  inputs --> unpaid
+  unpaid -- "Partial payment" --> partial
+  unpaid -- "Full payment" --> paid
+  partial -- "Settle balance" --> paid
+  unpaid -- "Unapplied receipt" --> review

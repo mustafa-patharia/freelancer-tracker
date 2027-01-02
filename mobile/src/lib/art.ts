@@ -1,6 +1,8 @@
 // Illustrations drawn in code: flat geometric animals, each shape split into tonal blocks.
 // Detail comes from shades and overlapping parts, never from decoration on top. Sizes step by the golden ratio.
 // Colours are the ink, lime and silver shades from global.css; every drawing shares one 1024 grid.
+import { groundTiles } from './patterns';
+
 const ink = { 200: '#7E8C8A', 300: '#526462', 400: '#38504F', 500: '#243837', 600: '#1D2D2C' };
 const lime = { 300: '#C9FA9B', 500: '#B1FA63', 600: '#92D352', 700: '#73AC43', 800: '#558331' };
 const silver = { 300: '#E2E2E2', 500: '#D1D1D1', 600: '#B0B0B0' };
@@ -221,12 +223,23 @@ export const emptyArt = {
 };
 /** Shown once, when an import finishes: everything carried in safely. */
 export const importedArt = kangaroo;
-export const onboardingArt = { welcome: elephant, work: penguin, invoices: toucan, spending: squirrel, ready: fox };
+export const onboardingArt = { welcome: elephant, work: penguin, invoices: toucan, spending: squirrel, profile: beaver, billing: pelican, modules: peacock, ready: fox };
 
-/** The app mark: the whole toucan on lime. scripts/render-icons.ts makes the launcher icons from it. */
-export const MARK_BACKGROUND = lime[500];
-/** On lime, the bird's own lime shades turn white and deeper green so the beak stays clear. */
-const onLime: Record<string, string> = { [lime[300]]: '#E7FCD5', [lime[500]]: white, [lime[600]]: lime[700], [lime[700]]: lime[800], [lime[800]]: '#385A21' };
-const bird = toucan.xml.replace(/^<svg[^>]*>|<\/svg>$/g, '').replace(/#[0-9A-F]{6}/g, colour => onLime[colour] ?? colour);
-export const markBird = (scale: number) => `<g transform="translate(512 512) scale(${scale}) translate(-512 -504)">${bird}</g>`;
-export const mark = { viewBox: '0 0 1024 1024', xml: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><rect width="1024" height="1024" rx="230" fill="${MARK_BACKGROUND}"/>${markBird(1.2)}</svg>` };
+/**
+ * The app mark. Two parts slide in from opposite sides, and what they leave of the square is an S.
+ * The square carries the account cards' pattern. scripts/render-icons.ts makes the launcher icons from it.
+ */
+const CUT = { thick: 176, depth: 720, top: 349, bottom: 675 };
+const round = CUT.thick / 2;
+/** `beyond` carries the cuts past the square, for a launcher that crops a larger picture. */
+export const markCuts = (first: string = lime[500], second: string = white, beyond = 0) =>
+  p(first, `M${1024 + beyond} ${CUT.top - round}H${1024 - CUT.depth + round}a${round} ${round} 0 0 0 0 ${CUT.thick}H${1024 + beyond}z`)
+  + p(second, `M${-beyond} ${CUT.bottom - round}H${CUT.depth - round}a${round} ${round} 0 0 1 0 ${CUT.thick}H${-beyond}z`);
+/** The pattern repeats `around` times past each side. */
+export const markGround = (around = 0) => {
+  const steps = Array.from({ length: around * 2 + 1 }, (_, step) => step - around), size = 1024 * steps.length, start = -1024 * around;
+  return r(ink[500], start, start, size, size) + steps.flatMap(x => steps.map(y => `<g transform="translate(${x * 1024} ${y * 1024}) scale(${1024 / 240})">${groundTiles}</g>`)).join('');
+};
+/** The S alone in one colour, for the status bar. */
+export const markSilhouette = (fill: string) => p(fill, `M230 0H794A230 230 0 0 1 1024 230V${CUT.top - round}H${1024 - CUT.depth + round}a${round} ${round} 0 0 0 0 ${CUT.thick}H1024V794A230 230 0 0 1 794 1024H230A230 230 0 0 1 0 794V${CUT.bottom + round}H${CUT.depth - round}a${round} ${round} 0 0 0 0 ${-CUT.thick}H0V230A230 230 0 0 1 230 0z`);
+export const mark = svg('0 0 1024 1024', '<defs><clipPath id="mark"><rect width="1024" height="1024" rx="230"/></clipPath></defs>', `<g clip-path="url(#mark)">${markGround()}${markCuts()}</g>`);

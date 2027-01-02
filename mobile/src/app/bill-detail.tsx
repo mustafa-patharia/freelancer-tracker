@@ -10,6 +10,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Button, Chip } from 'heroui-native';
 import { Alert, Card } from '../components/surfaces';
 import { SummaryCard } from '../components/SummaryCard';
+import { Rows, ValueRow } from '../components/Rows';
 import { View } from 'react-native';
 import { Text } from '../components/Text';
 
@@ -25,9 +26,12 @@ export default function BillDetailScreen(){
   if(!bill)return <View className="p-4"><Text className="font-normal text-foreground">Bill not found.</Text></View>;
   const banks=accountsFor(repos.bankAccounts.list(),'use_for_expenses').filter(bank=>bank.currency===bill.currency).map(bank=>({value:bank.id,label:accountName(bank)}));
   const payments=repos.payables.listPayments().filter(payment=>payment.bill_id===id);
+  const order = bill.purchase_order_id ? repos.orders.getById(bill.purchase_order_id) : null;
   return <FormScroll className="flex-1 bg-background" contentContainerClassName="px-4 pt-4 gap-4 pb-8">
     <HeaderActions actions={[]} more={payments.length?[]:[{label:'Delete Bill',danger:true,onPress:()=>showPopUp('Delete Bill','The bill will no longer appear in payables.',[{text:'Cancel',style:'cancel'},{text:'Remove',style:'destructive',onPress:()=>void form.submit(async()=>{await repos.payables.removeBill(id);router.back();})}])}]}/>
     <SummaryCard title={bill.vendor} detail={`${bill.description}, ${showDate(bill.bill_date)}`} badge={<Chip variant="soft" color={due>0?'warning':'success'}>{due<=0?'Paid':due<bill.amount?'Partially Paid':'Unpaid'}</Chip>} label="Amount Due" amount={formatMoney(due,bill.currency)} rows={[['Bill Amount',formatMoney(bill.amount,bill.currency)]]}/>
+    {order && <Rows><ValueRow label="Purchase Order" value={order.code} onPress={() => router.push({ pathname: '/order', params: { id: order.id } })}/></Rows>}
+    {bill.currency==='INR'&&bill.kind==='business'&&<Rows><ValueRow label="GST Included" value={bill.gst_amount==null?'Not Entered':formatMoney(bill.gst_amount,'INR')} onPress={()=>router.push({pathname:'/tax-details',params:{billId:id}})}/></Rows>}
     {due>0&&<><Card><Card.Body className="gap-4"><Card.Title>Record Payment</Card.Title><Dropdown label="Payment Source" placeholder="Select" options={banks} value={form.values.bank} onChange={value=>form.change('bank',value)}/>
       <DateField label="Payment Date" value={form.values.date} onChange={v=>form.change('date',v)} past/><MoneyField label="Amount" currency={bill.currency} value={form.values.amount} onChange={v=>form.change('amount',v)} required/>
     </Card.Body></Card>

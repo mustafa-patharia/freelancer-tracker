@@ -1,4 +1,4 @@
-import { formatMoney } from '../../../src/domain';
+import { formatMoney, invoiceProjectIds } from '../../../src/domain';
 import { useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Checkbox, PressableFeedback, Separator } from 'heroui-native';
@@ -34,7 +34,7 @@ export default function UnbilledExpensesScreen() {
   const chosen = rows.filter(row => !left.includes(row.id)), percent = Number(values.markup.replace(',', '.') || 0), markup = Number.isFinite(percent) && percent >= 0 ? percent / 100 : 0;
   const total = chosen.reduce((sum, row) => sum + billableAmount(row, refunds.get(row.id) ?? 0, markup), 0);
   // An invoice with a payment on it is closed to changes.
-  const invoices = repos.invoices.list().filter(row => row.project_id === project.id && row.currency === currency && !repos.payments.listByInvoice(row.id).some(payment => !payment.voided_at && !payment.reverses_payment_id));
+  const invoices = repos.invoices.list().filter(row => invoiceProjectIds(row).includes(project.id) && row.currency === currency && !repos.payments.listByInvoice(row.id).some(payment => !payment.voided_at && !payment.reverses_payment_id));
   const invoice = invoices.find(row => row.id === values.invoice), usual = repos.settings.get(defaultAccountKey(currency));
   const banks = accountsFor(repos.bankAccounts.list(), 'receive_payments').filter(row => row.currency === currency), bank = banks.find(row => row.id === values.bank) ?? banks.find(row => row.id === usual) ?? banks[0];
   const save = () => void form.submit(async () => {

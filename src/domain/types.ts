@@ -52,6 +52,23 @@ export interface ServiceTimeLog {
   hours: number
 }
 
+export interface InvoiceItem {
+  description: string
+  pricing: 'fixed' | 'hourly'
+  quantity: number
+  unit: string
+  rate: MinorUnits
+  discount_pct?: number
+  project_id?: string
+  service_id?: string
+  /** Explicit quotation stages covered by this project line. */
+  stage_keys?: readonly string[]
+  /** What of the project this line bills: its own fee, or the quotation of an additional work. */
+  part_id?: string
+  /** The share of that part's price, kept when it is not all of it. */
+  pct?: number
+}
+
 export interface Invoice {
   id: string
   code: string
@@ -74,6 +91,15 @@ export interface Invoice {
   service_ids: readonly string[]
   /** JSON list of the quotation payment stages it bills, read with `invoiceStages`. */
   quote_stages?: string | null
+  /** JSON snapshot of the quantities and rates billed on this invoice. */
+  line_items?: string | null
+  sales_order_id?: string | null
+  due_date?: string | null
+  /** The GST inside the total. Null: never entered. 0: no GST is charged. */
+  gst_rate?: number | null
+  hsn_sac?: string | null
+  /** A GST state code. */
+  place_of_supply?: string | null
 }
 
 export interface Payment {
@@ -85,6 +111,10 @@ export interface Payment {
   bank_account_id: string
   amount: MinorUnits
   status: PaymentStatus
+  /** Voluntary amount actually received, in the payment account's currency. */
+  bonus_amount?: MinorUnits | null
+  /** Tax the customer kept back and pays to the government. It settles the invoice but never reaches the account. */
+  tds_amount?: MinorUnits | null
   reverses_payment_id?: string | null
   voided_at?: string | null
 }

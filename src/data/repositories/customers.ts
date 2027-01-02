@@ -3,7 +3,7 @@ import { nextCode, nowIsoUtc, uuidV7 } from '../ids'
 import type { CreateCustomerInput, CustomerRow } from '../types'
 import { canSoftDeleteById, queryAll, queryOne, requireFound, softDeleteById } from './base'
 
-const REFERENCES = [['projects', 'customer_id'], ['services', 'customer_id'], ['invoices', 'customer_id']] as const
+const REFERENCES = [['projects', 'customer_id'], ['services', 'customer_id'], ['invoices', 'customer_id'], ['trade_orders', 'customer_id']] as const
 
 export function createCustomersRepository(db: DbClient) {
   function list(): CustomerRow[] {

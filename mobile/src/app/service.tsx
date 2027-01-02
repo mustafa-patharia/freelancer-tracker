@@ -11,11 +11,14 @@ import { getHomeCurrency } from '../../../src/data/repositories/settings';
 import { currencyOptions, startCurrency } from '../lib/accounts';
 import { useAppData } from '../lib/app-data';
 import { amountMinor, today, useForm } from '../lib/form';
+import { useModules } from '../lib/modules';
 
 export default function ServiceScreen() {
-  const {id}=useLocalSearchParams<{id?:string}>(); const {repos,db}=useAppData();const row=id?repos.services.getById(id):null;
+  const {id,projectId}=useLocalSearchParams<{id?:string;projectId?:string}>(); const {repos,db}=useAppData();const row=id?repos.services.getById(id):null;
+  const project = !row && projectId ? repos.projects.getById(projectId) : null;
+  const modules = useModules();
   const decimal=(v:number|null|undefined)=>v==null?'':String(v/100);
-  const form=useForm({description:row?.description??'',customer:row?.customer_id??'',project:row?.linked_project_id??'',currency:row?.currency??startCurrency(repos.bankAccounts.list(),getHomeCurrency(db)),month:row?.service_month??today().slice(0,7),period:row?.billing_period??'Monthly',reserved:row?.hours_reserved==null?'':String(row.hours_reserved),manual:row?.manual_billable_hours==null?'':String(row.manual_billable_hours),rate:decimal(row?.hourly_rate),extra:decimal(row?.excess_hourly_rate),fee:decimal(row?.fixed_fee),notes:row?.notes??''});
+  const form=useForm({description:row?.description??'',customer:row?.customer_id??project?.customer_id??'',project:row?.linked_project_id??project?.id??'',currency:row?.currency??project?.contract_currency??startCurrency(repos.bankAccounts.list(),getHomeCurrency(db)),month:row?.service_month??today().slice(0,7),period:row?.billing_period??'Monthly',reserved:row?.hours_reserved==null?'':String(row.hours_reserved),manual:row?.manual_billable_hours==null?'':String(row.manual_billable_hours),rate:decimal(row?.hourly_rate),extra:decimal(row?.excess_hourly_rate),fee:decimal(row?.fixed_fee),notes:row?.notes??''});
   const {values,change,busy,submit}=form;
   const selects=[
     {key:'customer',label:'Customer',options:repos.customers.list().map(x=>({value:x.id,label:x.client_name}))},
@@ -28,7 +31,7 @@ export default function ServiceScreen() {
     <Stack.Screen options={{title:row?'Edit Service':'New Service'}}/>
     <Card><Card.Body className="gap-4">
       <TextField isRequired><Label>Description</Label><Input value={values.description} onChangeText={v=>change('description',v)}/></TextField>
-      {selects.map(({key,label,options})=><Dropdown key={key} label={label} options={options} value={values[key]} onChange={value=>{change(key,value as never);if(key==='customer')change('project','');}}/>)}
+      {selects.filter(({key}) => key !== 'project' || modules.projects || !!row?.linked_project_id).map(({key,label,options})=><Dropdown key={key} label={label} options={options} value={values[key]} onChange={value=>{change(key,value as never);if(key==='customer')change('project','');}}/>)}
       <DateField label="Service Month" value={values.month} onChange={v=>change('month',v)} monthOnly/>
       {fields.map(([key,label])=>['rate','extra','fee'].includes(key)?<MoneyField key={key} label={label} currency={values.currency as Currency} value={values[key]} onChange={v=>change(key,v)}/>:<TextField key={key}><Label>{label}</Label><Input value={values[key]} onChangeText={v=>change(key,v)} keyboardType={key==='notes'?'default':'decimal-pad'}/></TextField>)}
     </Card.Body></Card>

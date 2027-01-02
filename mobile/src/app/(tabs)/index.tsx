@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
+import { PillTabs, PillTrack } from '../../components/SelectionPills';
 import { router } from 'expo-router';
 import { Button, PressableFeedback, Separator, Tabs, useThemeColor } from 'heroui-native';
 import { Alert, Card, ListGroup } from '../../components/surfaces';
@@ -52,12 +53,12 @@ export default function HomeScreen(){
     const paidByBill=new Map<string,number>();
     for(const payment of repos.payables.listPayments())paidByBill.set(payment.bill_id,(paidByBill.get(payment.bill_id)??0)+payment.amount);
     const bills=repos.payables.list().map(bill=>({...bill,outstanding:bill.amount-(paidByBill.get(bill.id)??0)}));
-    const off=readModulesOff(repos.settings.get(MODULES_KEY)),attention=attentionItems({today:day,payments,invoices,projects,services:off.includes('services')?[]:services,logs,bills:off.includes('bills')?[]:bills});
+    const off=readModulesOff(repos.settings.get(MODULES_KEY)),attention=attentionItems({today:day,payments,invoices,projects:off.includes('projects')?[]:projects,services:off.includes('services')?[]:services,logs,bills:off.includes('bills')?[]:bills});
     const overview=financialOverview(readMoneyJournal(db));
     for(const b of allBanks)if(!overview.some(row=>row.currency===b.currency))overview.push({currency:b.currency,cash:0,receivable:0,payable:0,customerCredit:0});
     const billedServices=services.map(service=>({id:service.id,currency:service.currency,amount:calculateService(service,logs).amount}));
     const invoiceCalcs=invoices.map(invoice=>({invoice,calculation:calculateInvoice(invoice,payments,billedServices)}));
-    const portfolio=calculatePortfolio([],projects.map(project=>({project,calculation:calculateProject(project,invoiceCalcs,payments)}))).totals;
+    const portfolio=calculatePortfolio([],off.includes('projects')?[]:projects.map(project=>({project,calculation:calculateProject(project,invoiceCalcs,payments)}))).totals;
     const firstName=repos.settings.get('name')?.trim().split(/\s+/)[0];
     const earliest=[...payments.flatMap(p=>p.date_received?[p.date_received.slice(0,7)]:[]),...expenses.map(e=>e.month),previousMonth(month)].sort()[0];
     const paid=invoiceCalcs.filter(({calculation})=>calculation.status==='PAID').length;
@@ -125,7 +126,7 @@ export default function HomeScreen(){
         <View className="flex-row gap-4"><Card className="flex-1"><Card.Body className="gap-1"><Text className="font-medium text-foreground">Saved</Text><Text className="font-display text-foreground text-2xl">—</Text><Text className="font-normal text-foreground text-xs">of monthly income</Text></Card.Body></Card><Card className="flex-1 bg-tint-orange"><Card.Body className="gap-1"><Text className="font-medium text-on-orange">Spent</Text><Text className="font-display text-on-orange text-2xl">—</Text><Text className="font-normal text-on-orange text-xs">This Month</Text></Card.Body></Card></View></>:<>
         <AccountCards key={dashboardOrder ?? 'default'} cards={cards} month={shortMonthLabel(month)} onSelect={selectBank}/>
         {bank&&<>
-          <Tabs value={period} onValueChange={value=>{setPeriod(value as ChartPeriod);setSelectedMonth(undefined);}}><Tabs.List className="self-stretch rounded-full overflow-hidden"><Tabs.Indicator className="rounded-full"/>{CHART_PERIODS.map(value=><Tabs.Trigger key={value} value={value} className="flex-1 h-11"><Tabs.Label>{value}</Tabs.Label></Tabs.Trigger>)}</Tabs.List></Tabs>
+          <PillTabs value={period} onChange={value=>{setPeriod(value);setSelectedMonth(undefined);}}><PillTrack>{CHART_PERIODS.map(value=><Tabs.Trigger key={value} value={value} className="flex-1 h-11"><Tabs.Label>{value}</Tabs.Label></Tabs.Trigger>)}</PillTrack></PillTabs>
           <Card className="p-4 gap-3">
             <Card.Header className="gap-2"><Card.Title className="font-display">Income vs Expenses</Card.Title><View className="flex-row gap-4"><View className="flex-row items-center gap-2"><View className="size-2 rounded-full bg-lime-500 border border-mark-edge"/><Text className="text-xs font-medium text-foreground">Income</Text></View><View className="flex-row items-center gap-2"><View className="size-2 rounded-full bg-orange-500 border border-mark-edge"/><Text className="text-xs font-medium text-foreground">Expenses</Text></View></View></Card.Header>
             <Card.Body className="gap-3">

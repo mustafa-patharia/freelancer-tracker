@@ -1,8 +1,8 @@
-import { calculateProject, calculateQuotation, canQuote, invoiceStages, type Currency, type ProjectStatus, type Quotation, type QuotationItem, type QuotationStage, type QuotationStep } from '../../domain/index'
+import { calculateProject, calculateQuotation, canQuote, invoiceItems, invoiceStages, projectLineShare, validLineDiscount, type Currency, type Invoice, type ProjectStatus, type Quotation, type QuotationItem, type QuotationStage, type QuotationStep } from '../../domain/index'
 import type { DbClient, DbExecutor } from '../db'
 import { nextCode, nowIsoUtc, uuidV7 } from '../ids'
 import type { CreateQuotationInput, ProjectRow, QuotationInput, QuotationRow } from '../types'
-import { isDay, queryAll, queryOne, requireFound, softDeleteById } from './base'
+import { hasProjectInvoice, isDay, queryAll, queryOne, requireFound, softDeleteById } from './base'
 
 type DbRow = Omit<QuotationRow, 'items' | 'timeline' | 'stages'> & { items: string; timeline: string; stages: string }
 
@@ -19,13 +19,14 @@ const readOne = (db: DbExecutor, id: string) => requireFound(read(db, 'AND id = 
 /** Drops empty lines, trims, and refuses anything that would print or add up wrongly. */
 function checked(input: QuotationInput) {
   const text = (value?: string | null) => value?.trim() || null
-  const items = input.items.map(item => ({ id: item.id || uuidV7(), description: item.description.trim(), quantity: item.quantity, unit: item.unit.trim(), rate: item.rate }))
+  const items = input.items.map(item => ({ id: item.id || uuidV7(), description: item.description.trim(), quantity: item.quantity, unit: item.unit.trim(), rate: item.rate, discount_pct: item.discount_pct }))
     .filter(item => item.description || item.rate)
   if (!items.length) throw new Error('Add at least one item.')
   for (const item of items) {
     if (!item.description) throw new Error('Every item needs a description.')
     if (!Number.isFinite(item.quantity) || item.quantity <= 0) throw new Error(`Enter a valid quantity for ${item.description}.`)
     if (!Number.isSafeInteger(item.rate) || item.rate < 0) throw new Error(`Enter a valid rate for ${item.description}.`)
+    if (!validLineDiscount(item.discount_pct)) throw new Error(`Enter a discount between 0% and 100% for ${item.description}, with up to two decimal places.`)
   }
   const discount = input.discount ?? 0, tax_pct = input.tax_pct || null
   if (!Number.isSafeInteger(discount) || discount < 0) throw new Error('Enter a valid discount.')
@@ -58,7 +59,6 @@ export function createQuotationsRepository(db: DbClient) {
   const getById = (id: string): QuotationRow | null => read(db, 'AND id = ?', [id])[0] ?? null
 
   const projectOf = (tx: DbExecutor, id: string) => requireFound(queryOne<ProjectRow>(tx, 'SELECT * FROM projects WHERE id = ? AND deleted_at IS NULL', [id]), 'Project', id)
-  const hasInvoices = (tx: DbExecutor, projectId: string) => !!queryOne(tx, 'SELECT id FROM invoices WHERE project_id = ? AND deleted_at IS NULL', [projectId])
   const isOpen = (quotation: Quotation) => quotation.status === 'Draft' || quotation.status === 'Sent'
   const save = (tx: DbExecutor, table: 'quotations' | 'projects', id: string, set: Record<string, string | number | null>) => {
     const columns = Object.keys(set)
@@ -73,7 +73,7 @@ export function createQuotationsRepository(db: DbClient) {
     const project = projectOf(tx, projectId)
     if (kind === 'original' && read(tx, "AND project_id = ? AND kind = 'original' AND status = 'Approved'", [projectId]).some(item => item.id !== id)) throw new Error('This project already has an approved quotation. Add Additional Work instead.')
     if (project.contract_currency && project.contract_currency !== currency &&
-        (kind === 'additional' || hasInvoices(tx, projectId))) throw new Error(`This project is in ${project.contract_currency}.`)
+        (kind === 'additional' || hasProjectInvoice(tx, projectId))) throw new Error(`This project is in ${project.contract_currency}.`)
     return project
   }
 
@@ -84,7 +84,7 @@ export function createQuotationsRepository(db: DbClient) {
     return db.transaction(async tx => {
       const values = checked(input), id = uuidV7(), now = nowIsoUtc(), { project_id } = input
       const project = checkProject(tx, project_id, values.kind, values.currency), earlier = read(tx, 'AND project_id = ?', [project_id])
-      if (values.kind === 'original' && !canQuote(project.status, earlier, hasInvoices(tx, project_id))) throw new Error('This project is already being invoiced. Add Additional Work instead.')
+      if (values.kind === 'original' && !canQuote(project.status, earlier, hasProjectInvoice(tx, project_id))) throw new Error('This project is already being invoiced. Add Additional Work instead.')
       // A project has one open offer at a time: a new price means the last one was not taken.
       for (const old of earlier) if (isOpen(old) && (values.kind === 'original' ? old.kind === 'original' : old.id === input.replaces)) save(tx, 'quotations', old.id, { status: 'Declined' })
       const row = { id, code: nextCode(tx, 'quotations', 'QUO-', 4), project_id, status: 'Draft', ...values,
@@ -114,7 +114,7 @@ export function createQuotationsRepository(db: DbClient) {
       if (quotation.status !== 'Draft') return quotation
       save(tx, 'quotations', id, { status: 'Sent', sent_on: day })
       moveProject(tx, quotation, ['In Discussion', 'Rejected'], 'Quotation Sent')
-      if (quotation.kind === 'original' && projectOf(tx, quotation.project_id).status === 'Quotation Sent' && !hasInvoices(tx, quotation.project_id)) save(tx, 'projects', quotation.project_id, { fixed_fee: calculateQuotation(quotation).total, contract_currency: quotation.currency })
+      if (quotation.kind === 'original' && projectOf(tx, quotation.project_id).status === 'Quotation Sent' && !hasProjectInvoice(tx, quotation.project_id)) save(tx, 'projects', quotation.project_id, { fixed_fee: calculateQuotation(quotation).total, contract_currency: quotation.currency })
       return readOne(tx, id)
     })
   }
@@ -176,10 +176,18 @@ export function createQuotationsRepository(db: DbClient) {
       if (queryAll<{ quote_stages: string }>(tx, 'SELECT quote_stages FROM invoices WHERE quote_stages IS NOT NULL AND deleted_at IS NULL')
         .some(invoice => invoiceStages(invoice).some(key => key.startsWith(id + ':')))) throw new Error('This quotation has invoices. Delete them first.')
       const approved = others(tx, quotation, 'Approved')
-      if (quotation.kind === 'original' && hasInvoices(tx, quotation.project_id)) throw new Error('This project has invoices. Delete them first.')
+      if (queryAll<Pick<Invoice, 'line_items'>>(tx, 'SELECT line_items FROM invoices WHERE line_items IS NOT NULL AND deleted_at IS NULL')
+        .some(invoice => invoiceItems(invoice).some(item => item.part_id === id))) throw new Error('This additional work is on an invoice. Delete the invoice first.')
+      if (quotation.kind === 'original' && hasProjectInvoice(tx, quotation.project_id)) throw new Error('This project has invoices. Delete them first.')
       if (quotation.kind === 'original' && approved.length) throw new Error('Undo the approval of the additional work first.')
       const project = projectOf(tx, quotation.project_id), alone = !approved.length && quotation.fee_before == null
       const fee = alone || quotation.kind === 'original' ? quotation.fee_before : Math.max(0, (project.fixed_fee ?? 0) - calculateQuotation(quotation).total)
+      const billed = queryAll<Pick<Invoice, 'line_items' | 'billed_amount' | 'project_id' | 'billed_service_amount' | 'reimbursement_amount'>>(tx,
+        'SELECT line_items, billed_amount, project_id, billed_service_amount, reimbursement_amount FROM invoices WHERE currency = ? AND deleted_at IS NULL', [quotation.currency])
+        .reduce((sum, invoice) => sum + (invoice.project_id === project.id
+          ? invoice.billed_amount - (invoice.billed_service_amount ?? 0) - (invoice.reimbursement_amount ?? 0)
+          : projectLineShare(invoice, project.id, invoice.billed_amount)), 0)
+      if (billed > (fee ?? 0)) throw new Error('The current invoices already include this additional work.')
       save(tx, 'quotations', id, { status: quotation.sent_on ? 'Sent' : 'Draft', approved_on: null, fee_before: null, status_before: null })
       save(tx, 'projects', project.id, { fixed_fee: fee, ...(quotation.status_before && !approved.length ? { status: quotation.status_before } : {}) })
       return readOne(tx, id)

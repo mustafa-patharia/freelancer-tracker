@@ -4,6 +4,7 @@ import type {
   Currency,
   Expense,
   Invoice,
+  InvoiceItem,
   MinorUnits,
   Project,
   ProjectStatus,
@@ -88,11 +89,48 @@ export type ServiceTimeLogRow = SyncColumns & {
 }
 
 export type InvoiceRow = Invoice & SyncColumns & Required<Pick<Invoice,
-  'short_pay_approved_at' | 'short_pay_amount'
+  'short_pay_approved_at' | 'short_pay_amount' | 'due_date' | 'gst_rate' | 'hsn_sac' | 'place_of_supply'
 >>
+
+export type CatalogInput = Pick<InvoiceItem, 'pricing' | 'unit' | 'rate'> & {
+  name: string
+  kind: 'goods' | 'service'
+  currency: Currency
+  /** Goods only: stock below this is low. */
+  minimum_stock?: number | null
+}
+export type CatalogRow = CatalogInput & SyncColumns & { id: string; code: string; stock: number | null }
+export type TradeOrderItem = InvoiceItem & { catalog_id: string | null; stock_milli: number | null }
+export type TradeOrderInput = {
+  kind: 'purchase' | 'sale'
+  order_date: string
+  customer_id?: string | null
+  supplier?: string | null
+  project_id?: string | null
+  currency: Currency
+  items: readonly (InvoiceItem & { catalog_id?: string | null; track_stock?: boolean })[]
+  notes?: string | null
+}
+export type TradeOrderRow = SyncColumns & {
+  id: string
+  code: string
+  kind: TradeOrderInput['kind']
+  status: 'Draft' | 'Confirmed' | 'Completed' | 'Cancelled'
+  order_date: string
+  completed_on: string | null
+  customer_id: string | null
+  supplier: string | null
+  project_id: string | null
+  currency: Currency
+  items: TradeOrderItem[]
+  notes: string | null
+}
+export type StockEntry = { id: string; day: string; quantity: number; label: string; order_id: string | null }
 
 export type PaymentRow = CalculatedPayment &
   SyncColumns & {
+    tds_amount: MinorUnits | null
+    extra_payment_note: string | null
     voided_at: string | null
     void_reason: string | null
   }
@@ -199,8 +237,13 @@ export type CreateInvoiceInput = {
   expense_markup?: number
   /** Payment stages of approved quotations, as `stageKey`. */
   quote_stages?: readonly string[]
+  items?: readonly InvoiceItem[]
+  sales_order_id?: string | null
   code?: string
-}
+} & InvoiceTaxInput
+export type InvoiceTaxInput = Partial<Pick<Invoice, 'due_date' | 'gst_rate' | 'hsn_sac' | 'place_of_supply'>>
+/** GST paid, inside the amount, and who it was paid to. */
+export type PurchaseGst = { gst_amount?: MinorUnits | null; vendor_gstin?: string | null }
 
 export type PaymentReceiptRow = SyncColumns & {
   id: string
@@ -222,6 +265,10 @@ export type CreatePaymentInput = {
   bank_account_id: string
   amount: MinorUnits
   status: 'Received' | 'Pending'
+  /** Kept back by the customer. Added to `amount`, it is what the payment settles. */
+  tds_amount?: MinorUnits | null
+  /** Optional description of the amount received above the invoice balance. */
+  extra_payment_note?: string | null
   code?: string
   /** Optional PDF or image. On update: undefined keeps the current one, null removes it. */
   receipt?: PaymentReceiptInput | null
@@ -273,7 +320,8 @@ export type VendorBillRow = SyncColumns & {
   currency: Currency
   amount: MinorUnits
   kind: 'business' | 'personal'
-}
+  purchase_order_id?: string | null
+} & PurchaseGst
 export type BillPaymentRow = SyncColumns & {
   id: string
   bill_id: string
@@ -306,7 +354,7 @@ export type ExpenseItemRow = SyncColumns & {
   for_person_id: string | null
   /** Your own spending that someone else paid: no account changes, and you owe them. */
   paid_by_person_id: string | null
-}
+} & PurchaseGst
 export type CreateExpenseItemInput = Omit<ExpenseItemRow, keyof SyncColumns | 'id' | 'currency' | 'project_currency' | 'invoice_id' | 'billed_amount' | 'category_id' | 'for_person_id' | 'paid_by_person_id'> & {
   category_id?: string | null
   for_person_id?: string | null

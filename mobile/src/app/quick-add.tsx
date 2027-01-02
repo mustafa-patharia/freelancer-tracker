@@ -13,7 +13,7 @@ type Entry = readonly [name: string, icon: keyof typeof icons, path: Href, modul
 const lines = [
   { tone: 'lime', entries: [['Invoice', 'invoice', '/invoice'], ['Payment', 'payment', '/invoice-picker'], ['Transfer', 'transfer', '/transfer']] },
   { tone: 'orange', entries: [['Expense', 'expense', '/expense', 'expenses'], ['Bill', 'bill', '/bill', 'bills'], ['Repayment', 'repayment', '/money-in?kind=repayment', 'people']] },
-  { tone: 'violet', entries: [['Project', 'project', '/project'], ['Service', 'work', '/service', 'services'], ['Hours', 'clock', '/service-picker', 'services']] },
+  { tone: 'violet', entries: [['Project', 'project', '/project', 'projects'], ['Service', 'work', '/service', 'services'], ['Hours', 'clock', '/service-picker', 'services']] },
 ] as const satisfies readonly { tone: keyof typeof looks; entries: readonly Entry[] }[];
 
 export default function QuickAdd() {

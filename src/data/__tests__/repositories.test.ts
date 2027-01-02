@@ -106,6 +106,12 @@ test('migrations run once from empty, seed categories/settings, and enforce fore
     { version: 16, name: '016_expense_links' },
     { version: 17, name: '017_customer_logos' },
     { version: 18, name: '018_quotations' },
+    { version: 19, name: '019_invoice_line_items' },
+    { version: 20, name: '020_commerce' },
+    { version: 21, name: '021_document_integrations' },
+    { version: 22, name: '022_payment_bonus' },
+    { version: 23, name: '023_extra_payment_note' },
+    { version: 24, name: '024_tax_and_due_dates' },
   ])
 
   const fkRow = db.execute<{ foreign_keys: number }>('PRAGMA foreign_keys')
@@ -543,7 +549,7 @@ test('combined invoice snapshots, invoice link validation, update, and softDelet
       pay_to_bank_id: bankInr.id,
       customer_id: customerA.id,
     }),
-  ).rejects.toThrow('Choose at least one project or service.')
+  ).rejects.toThrow('Add an item or select a project or service.')
 
   const invoice = await repos.invoices.create({
     invoice_date: '2026-10-15',
@@ -635,7 +641,7 @@ test('migrations 002 to 004 upgrade a version 1 database and keep paid invoices 
     VALUES ('e1', '2026-12', 5000, 700, ?, ?)`, [at, at])
   db.execute(`INSERT INTO settings (key, value, created_at, updated_at) VALUES ('opening_savings_inr', '250000', ?, ?)`, [at, at])
 
-  expect(await runMigrations(db)).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18])
+  expect(await runMigrations(db)).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24])
   expect(await runMigrations(db)).toEqual([])
 
   // An INR invoice paid ⃃40 into a dirham bank: the payment keeps AED and the invoice gains AED 40 as its

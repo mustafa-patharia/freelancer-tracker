@@ -15,14 +15,14 @@ export const businessLines = (profile: Record<string, string | null>) => text(pr
   contact(profile.billing_email, profile.phone), profile.tax_id ? `${profile.tax_id_label || 'Tax ID'}: ${profile.tax_id}` : null, profile.website)
 
 /** Only a picture saved by the app is printed, never an address the PDF would have to fetch. */
-export const logoImage = (logo: string | null) => logo && /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(logo) ? `<img class="logo" src="${logo}">` : ''
+export const logoImage = (logo: string | null, className = 'logo') => logo && /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(logo) ? `<img class="${className}" src="${logo}">` : ''
 
 /** The sheet every document shares: title and details on the left, the business logo on the right. */
 export const page = ({ title, logo }: { title: string; logo: string | null }, meta: string, body: string) => `<!doctype html><html><head><meta charset="UTF-8"><style>
       @page { size:A4; margin:20mm; } * { box-sizing:border-box; } body {font-family:Arial,sans-serif;color:#243837;font-size:13px;line-height:1.5;}
       h1 {color:#243837;font-size:34px;line-height:1.2;margin:0} h2 {font-size:13px;color:#243837;text-transform:uppercase;margin:0 0 8px}
       header {display:flex;justify-content:space-between;align-items:center;gap:24px;border-bottom:3px solid #243837;padding-bottom:14px;margin-bottom:28px} .meta{color:#526462}
-      .logo{max-height:64px;max-width:180px;object-fit:contain}
+      .logo{max-height:64px;max-width:180px;object-fit:contain} .party-logo{display:block;max-height:40px;max-width:120px;object-fit:contain;margin-top:8px}
       table{border-collapse:collapse;width:100%} tr{page-break-inside:avoid} .parties td{vertical-align:top;width:50%;padding:0 20px 22px 0}
       .items th{background:#243837;color:white;padding:10px;text-align:left} .items td{padding:16px 10px;border-bottom:1px solid #D1D1D1}
       .right{text-align:right!important} .totals{width:55%;margin:20px 0 25px auto}.totals td{padding:7px 0;border-bottom:1px solid #E2E2E2}

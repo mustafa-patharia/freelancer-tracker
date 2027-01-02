@@ -1,6 +1,6 @@
 import type { DbExecutor } from './db'
 
-const GUARDS = ['trg_payments_received_immutable_update', 'trg_payments_received_immutable_delete'] as const
+const GUARDS = ['trg_payments_received_immutable_update', 'trg_payments_received_immutable_delete', 'trg_payments_bonus_immutable', 'trg_payments_extra_note_immutable', 'trg_payments_tds_immutable'] as const
 
 /** Lifts the locks on received payments while a backup or another phone's records are written, then puts back the same locks.
  * It must run inside a transaction, so a failure restores them too. */

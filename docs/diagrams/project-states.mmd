@@ -1,0 +1,12 @@
+%% title: Projects and quotations
+flowchart TB
+  discussion["i:messages-square <b>In Discussion</b>"]:::grey
+  sent_project["i:send <b>Quotation Sent</b>"]:::yellow
+  active["i:briefcase <b>In Progress</b>"]:::sky
+  complete["i:circle-check <b>Completed</b>"]:::mint
+  rejected["i:circle-x <b>Rejected</b>"]:::peach
+  discussion -- "Share a quote" --> sent_project
+  sent_project -- "Approve quote" --> active
+  discussion -- "Start directly" --> active
+  active -- "Finish work" --> complete
+  sent_project -- "Decline quote" --> rejected
