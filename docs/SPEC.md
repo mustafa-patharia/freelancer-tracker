@@ -706,7 +706,7 @@ balance, without creating income or expense. Receipts post to their actual bank;
 expenses post to the selected bank; transfers debit the source and credit the
 destination with the stored received amount. Transfer rates may be explicitly
 entered or taken from the latest rate API; they are saved rather than revalued.
-Expenses are individual purchases of three kinds: freelance operational,
+Expenses are individual purchases of three kinds: business operational,
 project, or personal. One checkbox, Include in Quoted Fee (checked at first), decides
 whether a project expense is included in the quote (reduces
 net earnings, leaves quotation intact) or excluded (eligible for client
