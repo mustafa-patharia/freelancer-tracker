@@ -1,41 +1,41 @@
 <div align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/cover-dark.png">
-    <img src="docs/media/cover-light.png" alt="SYMBI. A part of your business." width="960">
+    <img src="docs/media/cover-light.png" alt="SYMBI. A part of your business." width="100%">
   </picture>
 
   <p><strong>Projects, quotations, invoices, expenses, stock and orders in one app, for solo owners and small businesses.</strong></p>
-
-  <p>
-    <a href="https://github.com/mustafa-patharia/symbi/releases"><img alt="Browse releases" src="https://img.shields.io/badge/GitHub-Releases-B1FA63?style=for-the-badge&amp;logo=github&amp;labelColor=243837"></a>
-    <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/License-MIT-B2A1FF?style=for-the-badge&amp;labelColor=243837"></a>
-  </p>
-
-  <p><a href="#features">Features</a> · <a href="#availability">Availability</a> · <a href="#develop-locally">Development</a> · <a href="docs/SPEC.md">Specification</a></p>
 </div>
 
-## Features
+<img src="docs/media/readme/home.svg" alt="See your whole business at a glance. The app moves through Work, Money and the Dashboard." width="100%">
 
-[See the module map and status flows](docs/workflows.md).
+<img src="docs/media/readme/invoices.svg" alt="Bill every part of the job. Three invoice lines add up to one total." width="100%">
 
-| | What you can do |
-| --- | --- |
-| **Projects and services** | Track project fees, additional work, payment stages, recurring services, and billable hours. |
-| **Quotations** | Send a quotation as a PDF, record the customer's approval, and invoice it in stages. |
-| **Invoices** | Bill a project, its additional work, and its expenses as separate lines on one invoice. Share the PDF, record partial payments, and see what remains due. |
-| **Money and expenses** | Manage bank and cash balances, log expenses, transfer funds, pay vendor bills, and track who owes whom. |
-| **Stock and orders** | Keep a catalog of goods and services, raise sales and purchase orders, and track stock. |
-| **Reports** | Create 28 reports, including Profit and Loss, Receivables Ageing, GST Summary, and Stock Summary. Share them as PDF or Excel. |
-| **Reminders** | Choose from 15 reminders, such as unpaid invoices, bills due, month-end expenses, and low stock. |
-| **Currencies** | Work in INR, AED, SAR, USD, CAD, AUD, EUR, and GBP. |
-| **Data and privacy** | Work offline, lock the app using device authentication, import spreadsheets, and export a backup. |
+<p align="center">
+  <img src="docs/media/readme/reports.svg" alt="28 reports to share as PDF or Excel, GST included." width="49%">
+  <img src="docs/media/readme/reminders.svg" alt="It remembers, so you don't. 15 reminders, each with its own time." width="49%">
+</p>
 
-Switch on the modules your business needs and hide the rest. Hidden modules keep their records.
+<img src="docs/media/readme/modules.svg" alt="Use only what you need. Module switches turn on and off." width="100%">
 
-SQLite keeps your records on your device by default. Optional sync uses your own Supabase project. The optional AI assistant sends the data needed for each question to the provider you connect.
+### And There Is More
+
+- **Quotations:** send one as a PDF, record the approval, and invoice it in stages.
+- **Stock and orders:** keep a catalog, raise sales and purchase orders, and see what is running low.
+- **Eight currencies:** INR, AED, SAR, USD, CAD, AUD, EUR, and GBP.
+- **Your data stays yours:** SYMBI works offline and keeps your records on your phone. You can lock the app, export a backup, or sync through your own Supabase project.
+- **Ask AI, if you want to:** connect your own AI key and ask about your records. The app sends the data each question needs to the provider you choose.
+
+<a href="https://github.com/mustafa-patharia/symbi/releases/latest"><img src="docs/media/readme/download.svg" alt="Get SYMBI for Android. Download the APK." width="100%"></a>
+
+It needs a 64-bit ARM phone with Android 7.0 or later. An iOS build is pending, but you can run the app from source with Xcode.
+
+## For Developers
+
+Read the [specification](docs/SPEC.md), or see the [module map and status flows](docs/workflows.md).
 
 <details>
-<summary>How the app is built</summary>
+<summary><strong>How the app is built</strong></summary>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/architecture-dark.png">
@@ -51,16 +51,7 @@ SQLite keeps your records on your device by default. Optional sync uses your own
 
 </details>
 
-## Availability
-
-| Platform | How to try SYMBI |
-| --- | --- |
-| **iOS** | Run it from source with Xcode. A public iOS build is pending. |
-| **Android** | Download the signed APK from the [v1.0.0 release](https://github.com/mustafa-patharia/symbi/releases/tag/v1.0.0). It needs a 64-bit ARM phone. |
-
-See [Releases](https://github.com/mustafa-patharia/symbi/releases) for build details and installation instructions.
-
-## Develop locally
+### Run It Locally
 
 Install [Bun](https://bun.sh) and Node.js with npm. Use Xcode on macOS for iOS development, or the Android SDK for Android development.
 
