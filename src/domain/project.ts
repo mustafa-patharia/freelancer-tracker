@@ -100,6 +100,11 @@ export function uninvoicedFee(
   return Math.max(0, expected - invoiced)
 }
 
+/** Whether a project belongs in the list for a new invoice: quoted or started, with some of its fee or a billable expense still on no invoice. */
+export function isBillable(project: Pick<Project, 'status'>, left: number | null, expenses: number): boolean {
+  return project.status !== 'In Discussion' && project.status !== 'Rejected' && ((left ?? 0) >= 100 || expenses > 0)
+}
+
 /** Whether the invoices already bill the whole quoted fee. Under 1.00 left over from splitting milestones counts as fully invoiced. */
 export function isFullyInvoiced(...of: Parameters<typeof uninvoicedFee>): boolean {
   const left = uninvoicedFee(...of)

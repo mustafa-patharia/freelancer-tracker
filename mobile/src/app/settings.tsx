@@ -16,7 +16,7 @@ const buildNumber = Platform.select<string | number | undefined>({
   android: config?.android?.versionCode,
   ios: Constants.platform?.ios?.buildNumber ?? config?.ios?.buildNumber,
 });
-const repositoryUrl = 'https://github.com/mustafa-patharia/freelancer-tracker';
+const repositoryUrl = 'https://github.com/mustafa-patharia/symbi';
 
 export default function SettingsScreen() {
   const { db, repos } = useAppData();

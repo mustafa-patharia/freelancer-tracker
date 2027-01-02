@@ -397,9 +397,9 @@ Floating dark pill tab bar, 4 tabs, plus one lime **+** button. Behind it is `Ta
 
 **Settings** is a list of rows only: Business Details, Tracking Preferences, Modules, Lists (Project Categories, Expense Categories), Exchange Rates, Appearance, Security, Online Sync, AI Assistant, Import Spreadsheet, Backup and Restore, Reset All Data. Each row shows its current value and opens its own screen, where the fields and the Save button are. Never put a field directly on the Settings page. Rows in a sub-list like this have no icons; only the main More list does. A screen that asks for a key shows the site's address as a link to tap (`SiteLink`), beside short steps for getting the key.
 
-The **+** button opens **Quick Add**: one grid of icons with one word each, and no title, headings or cards. The colour of a row says its kind.
+The **+** button opens **Quick Add**: one grid of icons with one word each, and no title, headings or cards. The colour of an icon says its kind. When a module is off, its entries go and the rest close up: four, seven or eight entries stand in lines of four, any other number in lines of three, and a shorter last line is centred.
 
-| Row | Entries |
+| Colour | Entries |
 |---|---|
 | Lime | Invoice, Payment, Transfer |
 | Orange | Expense, Bill, Repayment |
@@ -437,7 +437,7 @@ A total and its list always cover the same records, and nothing sits between the
 
 Both use the layout of New Expense: a large amount, lines in one card, then the result before saving.
 
-- **New Invoice**: each project is one card that lists its own fee, every approved additional work and every billable expense, each with its own tick. The fee and the additional work start ticked at what is left to invoice, and expenses start unticked. Each ticked part has a Share and an Amount; typing one fills in the other, and the card says how much is left for later. Parts that are already invoiced in full are not listed. The currency and account follow the customer's last invoice, then the default account. Milestone, bonus and second currency are under Additional Details. A part with payment stages has a Payment Stage line above its Share. With two or more left it is a choice that fills in the Share and Amount; with one left it only names it. An amount that matches the next stages, or one stage exactly, bills those stages even when it was typed. Invoice Details, the preview and the PDF list the same items: the project, each additional work and each expense, with the share under any part that is not billed in full.
+- **New Invoice**: Add Project lists the customer's projects that are quoted or started and still have a fee or a billable expense to invoice. Projects in discussion, rejected, without an agreed fee or fully invoiced are left out. Each project is one card that lists its own fee, every approved additional work and every billable expense, each with its own tick. The fee and the additional work start ticked at what is left to invoice, and expenses start unticked. Each ticked part has a Share and an Amount; typing one fills in the other, and the card says how much is left for later. Parts that are already invoiced in full are not listed. The currency and account follow the customer's last invoice, then the default account. Milestone, bonus and second currency are under Additional Details. A part with payment stages has a Payment Stage line above its Share. With two or more left it is a choice that fills in the Share and Amount; with one left it only names it. An amount that matches the next stages, or one stage exactly, bills those stages even when it was typed. Invoice Details, the preview and the PDF list the same items: the project, each additional work and each expense, with the share under any part that is not billed in full.
 - **New Payment**: starts at the balance with the invoice's account. Received or Pending is a switch. Invoice Status and Balance Due show the effect of a part payment before saving.
 
 **Attention list** (replaces the spreadsheet's "rows to review"): Pending payments, Unpaid invoices older than 30 days, projects missing hours or rate, services whose amount cannot be computed.

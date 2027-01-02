@@ -3,7 +3,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Button, PressableFeedback, useThemeColor } from 'heroui-native';
 import { View } from 'react-native';
 import { SvgXml } from 'react-native-svg';
-import { billingStages, PROJECT_FEE, projectParts, splitAcrossParts, stagesFor, partPct, invoiceItems, invoiceItemsTotal, invoiceStages, calculateInvoice, calculateProject, calculateService, uninvoicedFee, invoiceGst, GST_STATES, gstinState, gstRates, type Currency, type InvoiceItem, type ProjectPart, formatMoney } from '../../../src/domain';
+import { billingStages, isBillable, PROJECT_FEE, projectParts, splitAcrossParts, stagesFor, partPct, invoiceItems, invoiceItemsTotal, invoiceStages, calculateInvoice, calculateProject, calculateService, uninvoicedFee, invoiceGst, GST_STATES, gstinState, gstRates, type Currency, type InvoiceItem, type ProjectPart, formatMoney } from '../../../src/domain';
 import { billableAmount } from '../../../src/domain/projectCosts';
 import { defaultAccountKey, getHomeCurrency } from '../../../src/data/repositories/settings';
 import type { ProjectRow } from '../../../src/data';
@@ -152,10 +152,8 @@ function InvoiceEditor({ id, projectId, serviceId, orderId }: { id?: string; pro
   const fixedCurrency = !!order || linkedProjects.size > 0 || linkedServices.size > 0;
   const fixedCustomer = !!order || linkedProjects.size > 0 || linkedServices.size > 0;
   const projects = repos.projects.list().filter(project => project.customer_id === values.customer);
-  const selectableProjects = projects.filter(project => !linkedProjects.has(project.id) && project.status !== 'Rejected' &&
-    (!items.length || !project.contract_currency || project.contract_currency === currency));
   const selectableServices = services.filter(service => service.customer_id === values.customer && !linkedServices.has(service.id) &&
-    !alreadyBilled.has(service.id) && service.amount != null && (!items.length || service.currency === currency) &&
+    !alreadyBilled.has(service.id) && !!service.amount && (!items.length || service.currency === currency) &&
     (!linkedProjects.size || !service.linked_project_id || linkedProjects.has(service.linked_project_id)));
 
   const refunds = new Map<string, number>();
@@ -168,6 +166,10 @@ function InvoiceEditor({ id, projectId, serviceId, orderId }: { id?: string; pro
   const pickExpense = (id: string, on: boolean) => setExpenseIds(current => on ? [...current, id] : current.filter(item => item !== id));
   // Expenses are ticked inside their project. One whose project is not listed as such keeps its own list.
   const otherExpenses = extra.filter(item => !items.some(line => line.part_id && line.project_id === item.project_id));
+  const openExpenses = (project: ProjectRow) => expenses.reduce((sum, item) => item.project_id === project.id && !item.invoice_id && item.cost_treatment === 'excluded' &&
+    item.project_currency === project.contract_currency ? sum + Math.max(0, billable(item)) : sum, 0);
+  const selectableProjects = projects.filter(project => !linkedProjects.has(project.id) && isBillable(project, leftToBill(project), openExpenses(project)) &&
+    (!items.length || !project.contract_currency || project.contract_currency === currency));
   const reimbursement = selectedExpenses.reduce((sum, item) => sum + billable(item), 0);
 
   const banks = accountsFor(accounts, 'receive_payments', row?.pay_to_bank_id).filter(item => item.currency === currency || item.currency === values.alt);
@@ -300,8 +302,8 @@ function InvoiceEditor({ id, projectId, serviceId, orderId }: { id?: string; pro
     {source && <InvoiceSourcePicker key={source} source={source} onClose={() => setSource(undefined)}
       options={source === 'Project'
         ? selectableProjects.map(project => {
-          const left = leftToBill(project);
-          return { id: project.id, name: project.name, detail: left == null ? 'No quoted fee' : `${formatMoney(left, project.contract_currency ?? currency)} left to invoice` };
+          const left = leftToBill(project) ?? 0, costs = openExpenses(project), money = (value: number) => formatMoney(value, project.contract_currency ?? currency);
+          return { id: project.id, name: project.name, detail: [left > 0 && `${money(left)} left to invoice`, costs > 0 && `${money(costs)} in expenses`].filter(Boolean).join(', ') };
         })
         : selectableServices.map(service => ({ id: service.id, name: service.description,
           detail: [formatMoney(service.amount ?? 0, service.currency), projects.find(project => project.id === service.linked_project_id)?.name, service.service_month].filter(Boolean).join(', ') }))}

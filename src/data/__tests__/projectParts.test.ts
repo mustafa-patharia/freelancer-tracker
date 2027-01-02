@@ -1,6 +1,6 @@
 // @ts-ignore Bun provides bun:test for repository tests.
 import { afterEach, beforeEach, expect, test } from 'bun:test'
-import { calculateInvoice, invoiceItems, partAmount, partPct, PROJECT_FEE, projectParts, splitAcrossParts, stagesFor, type InvoiceItem } from '../../domain'
+import { calculateInvoice, invoiceItems, partAmount, partPct, PROJECT_FEE, projectParts, isBillable, splitAcrossParts, stagesFor, type InvoiceItem } from '../../domain'
 import { invoiceDocument, invoicePdf } from '../../pdf/invoice'
 import { createRepositories, openDatabase, runMigrations, setDbDriver, type DbClient } from '..'
 import { createBunSqliteDriver } from './bunSqliteDriver'
@@ -77,4 +77,10 @@ test('a typed amount is matched to the payment stages it pays for', () => {
   expect(keys(50)).toEqual([]);
   expect(keys(0)).toEqual([]);
   expect(keys(30, stages.slice(2))).toEqual(['c']);
+});
+
+test('only quoted or started projects with something left are offered for an invoice', () => {
+  const offered = (status: 'Completed' | 'In Progress' | 'Quotation Sent' | 'In Discussion' | 'Rejected', left: number | null, expenses = 0) => isBillable({ status }, left, expenses);
+  expect([offered('In Progress', 50_000), offered('Quotation Sent', 50_000), offered('Completed', 50_000), offered('Completed', 0, 500)]).toEqual([true, true, true, true]);
+  expect([offered('Completed', 0), offered('In Progress', null), offered('In Discussion', 50_000), offered('Rejected', 50_000), offered('In Progress', 99)]).toEqual([false, false, false, false, false]);
 });
